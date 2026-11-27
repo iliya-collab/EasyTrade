@@ -13,14 +13,15 @@ class AccountMediator : public SingleMediator
     Q_OBJECT
 private:
 
-    std::unique_ptr<Service::IPrivateService> m_privateService{};
-    std::unique_ptr<Streamer::IPrivateStreamer> m_privateStreamer{};
-    std::unique_ptr<Repository::AccountDataRepository> m_accountDataRep{};
+    Service::IPrivateService* m_privateService{};
+    Streamer::IPrivateStreamer* m_privateStreamer{};
+    Repository::AccountDataRepository* m_accountDataRep{};
     bool m_testnet{};
 
 public:
 
     explicit AccountMediator(QObject* parent = nullptr);
+    ~AccountMediator() override;
 
     void subscribe();
 
@@ -43,7 +44,7 @@ public:
 
 protected:
 
-    Streamer::IStreamer* streamer() override { return m_privateStreamer.get(); }
+    Streamer::IStreamer* streamer() override { return m_privateStreamer; }
 
 signals:
 

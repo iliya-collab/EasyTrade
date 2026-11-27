@@ -10,7 +10,7 @@ namespace Core
 {
 
 BybitMarketDataService::BybitMarketDataService(QObject* parent)
-    : BaseMarketDataService(std::make_unique<Tools::BybitRestAPI>(parent), parent)
+    : BaseMarketDataService(new Tools::BybitRestAPI(parent), parent)
 {
     registerHandler<Handlers::GetBybitInstrumentsInfoHandler>();
     registerHandler<Handlers::GetBybitKlineHandler>();

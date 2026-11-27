@@ -11,8 +11,8 @@ class BasePrivateService : public BaseRestService<PrivateServiceSignals, IPrivat
 
 public:
 
-    explicit BasePrivateService(std::unique_ptr<Tools::BaseRestAPI> api, QObject* parent = nullptr)
-        : BaseRestService(std::move(api), parent)
+    explicit BasePrivateService(Tools::BaseRestAPI* api, QObject* parent = nullptr)
+        : BaseRestService(api, parent)
     {
         connect(signaller(), &PrivateServiceSignals::orderHistoryPageReceived,
                 this, &BasePrivateService::onOrderHistoryPageReceived);

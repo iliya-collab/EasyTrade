@@ -3,8 +3,8 @@
 namespace Core::Streamer
 {
 
-BasePrivateStreamer::BasePrivateStreamer(std::unique_ptr<Tools::BaseWebSocket> websocket, QObject *parent)
-    : BaseStreamer(std::move(websocket), parent) {}
+BasePrivateStreamer::BasePrivateStreamer(Tools::BaseWebSocket* websocket, QObject *parent)
+    : BaseStreamer(websocket, parent) {}
 
 void BasePrivateStreamer::subscribe(QSet<PrivateStreams> streams)
 {

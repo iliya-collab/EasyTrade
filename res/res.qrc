@@ -1,9 +1,9 @@
 <RCC>
     <qresource prefix="/">
-        <file>icons/icon_play.png</file>
-        <file>icons/icon_restart.png</file>
-        <file>icons/icon_stop.png</file>
-        <file>icons/icon_app.png</file>
-        <file>icons/icon_wallet.png</file>
+        <file>icons/icon_app.svg</file>
+        <file>icons/icon_play.svg</file>
+        <file>icons/icon_restart.svg</file>
+        <file>icons/icon_stop.svg</file>
+        <file>icons/icon_wallet.svg</file>
     </qresource>
 </RCC>

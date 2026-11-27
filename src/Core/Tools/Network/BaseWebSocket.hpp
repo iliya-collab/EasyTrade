@@ -44,9 +44,9 @@ namespace Core::Tools
 
         QString m_id = "";
         SocketType m_socketType;                    // Тип сокета
-        std::unique_ptr<QWebSocket> m_webSocket;    // Веб-сокет
-        std::unique_ptr<QTimer> m_pingTimer;        // Таймер для отправки ping сообщений
-        std::unique_ptr<QTimer> m_reconnectTimer;   // Таймер для повторных попыток
+        QWebSocket* m_webSocket;    // Веб-сокет
+        QTimer* m_pingTimer;        // Таймер для отправки ping сообщений
+        QTimer* m_reconnectTimer;   // Таймер для повторных попыток
         bool m_isManualClose = false;               // Закрыли мы сокет сами или произошел сбой
         int m_reconnectDelay = 1000;                // Задержка между попытками (мс)
         QString m_connectUrl = "";

@@ -1,4 +1,5 @@
 #include "MarketDataService.hpp"
+#include "ThreadsPool.hpp"
 #include "Tools/RequestBuilders.hpp"
 #include "Tools/ExportBuilders.hpp"
 #include "Tools/Logging.hpp"
@@ -6,66 +7,66 @@
 namespace Core
 {
 
-MarketDataService::MarketDataService(std::shared_ptr<MarketDataState> state,
-                                 std::shared_ptr<MarketDataMediator> mediator,
+MarketDataService::MarketDataService(MarketDataState* state,
+                                 MarketDataMediator* mediator,
                                  QObject *parent) :
     m_state(state), m_mediator(mediator), BaseService(parent)
 {
-    connect(mediator.get(), &MarketDataMediator::tickerReady,
-            state.get(), &MarketDataState::updateTicker);
+    connect(mediator, &MarketDataMediator::tickerReady,
+            state, &MarketDataState::updateTicker);
 
-    connect(mediator.get(), &MarketDataMediator::snapshotOrderbookReady,
-            state.get(), &MarketDataState::snapshotOrderbook);
+    connect(mediator, &MarketDataMediator::snapshotOrderbookReady,
+            state, &MarketDataState::snapshotOrderbook);
 
-    connect(mediator.get(), &MarketDataMediator::deltaUpdateOrderbookReady,
-            state.get(), &MarketDataState::deltaUpdateOrderbook);
+    connect(mediator, &MarketDataMediator::deltaUpdateOrderbookReady,
+            state, &MarketDataState::deltaUpdateOrderbook);
 
-    connect(mediator.get(), &MarketDataMediator::klineUpdated,
-            state.get(), &MarketDataState::updateKline);
+    connect(mediator, &MarketDataMediator::klineUpdated,
+            state, &MarketDataState::updateKline);
 
-    connect(mediator.get(), &MarketDataMediator::historicalKlinesReady,
-            state.get(), &MarketDataState::addHistoricalKlines);
+    connect(mediator, &MarketDataMediator::historicalKlinesReady,
+            state, &MarketDataState::addHistoricalKlines);
 
-    connect(mediator.get(), &MarketDataMediator::tradesReady,
-            state.get(), &MarketDataState::updateTrades);
-
-    // --------------------------------------------------------------------------------------
-
-    connect(mediator.get(), &MarketDataMediator::instrumentsReady,
-            state.get(), &MarketDataState::uploadInstruments);
-
-    connect(mediator.get(), &MarketDataMediator::pingMeasured,
-            state.get(), &MarketDataState::updatePingMs);
+    connect(mediator, &MarketDataMediator::tradesReady,
+            state, &MarketDataState::updateTrades);
 
     // --------------------------------------------------------------------------------------
 
-    connect(mediator.get(), &MarketDataMediator::messageSent,
+    connect(mediator, &MarketDataMediator::instrumentsReady,
+            state, &MarketDataState::uploadInstruments);
+
+    connect(mediator, &MarketDataMediator::pingMeasured,
+            state, &MarketDataState::updatePingMs);
+
+    // --------------------------------------------------------------------------------------
+
+    connect(mediator, &MarketDataMediator::messageSent,
             this, &MarketDataService::messageReceived);
 
-    connect(mediator.get(), &MarketDataMediator::streamerStarted,
+    connect(mediator, &MarketDataMediator::streamerStarted,
             this, &MarketDataService::onStreamerStarted);
 
-    connect(mediator.get(), &MarketDataMediator::streamerStopped,
+    connect(mediator, &MarketDataMediator::streamerStopped,
             this, &MarketDataService::onStreamerStopped);
 
-    connect(mediator.get(), &MarketDataMediator::downloadProgress,
+    connect(mediator, &MarketDataMediator::downloadProgress,
             this, &MarketDataService::downloadProgress);
 
-    connect(mediator.get(), &MarketDataMediator::errorOccurredWithId,
+    connect(mediator, &MarketDataMediator::errorOccurredWithId,
             this, &MarketDataService::onErrorOccurredWithId);
 
-    connect(mediator.get(), &MarketDataMediator::errorOccurred,
+    connect(mediator, &MarketDataMediator::errorOccurred,
             this, &MarketDataService::onErrorOccurred);
 }
 
 void MarketDataService::run()
 {
-    postTo(m_mediator.get(), [m = m_mediator.get()]() { m->runAllStreams(); });
+    ThreadsPool::instance().runTask(m_mediator, [m = m_mediator]() { m->runAllStreams(); });
 }
 
 void MarketDataService::restart()
 {
-    postTo(m_mediator.get(), [m = m_mediator.get()]() { m->restartAllStreams(); });
+    ThreadsPool::instance().runTask(m_mediator, [m = m_mediator]() { m->restartAllStreams(); });
 }
 
 void MarketDataService::shutdown()
@@ -73,10 +74,10 @@ void MarketDataService::shutdown()
     QEventLoop loop;
     QTimer::singleShot(5000, &loop, &QEventLoop::quit);
 
-    connect(m_mediator.get(), &Core::MarketDataMediator::streamerStopped,
+    connect(m_mediator, &Core::MarketDataMediator::streamerStopped,
             &loop, &QEventLoop::quit, Qt::SingleShotConnection);
 
-    postTo(m_mediator.get(), [m = m_mediator.get()]() { m->stopAllStreams(); });
+    ThreadsPool::instance().runTask(m_mediator, [m = m_mediator]() { m->stopAllStreams(); });
 
     loop.exec();
 
@@ -84,7 +85,7 @@ void MarketDataService::shutdown()
 
 void MarketDataService::init(bool isTestnet)
 {
-    postTo(m_mediator.get(), [m = m_mediator.get(), isTestnet]() { m->init(isTestnet); });
+    ThreadsPool::instance().runTask(m_mediator, [m = m_mediator, isTestnet]() { m->init(isTestnet); });
 }
 
 void MarketDataService::openInstrument(const InstrumentInfo &inst)
@@ -96,7 +97,7 @@ void MarketDataService::openInstrument(const InstrumentInfo &inst)
     }
 
     m_state->openInstrument(inst);
-    postTo(m_mediator.get(), [m = m_mediator.get(), inst] {
+    ThreadsPool::instance().runTask(m_mediator, [m = m_mediator, inst] {
         m->subscribe(inst.m_category, inst.m_symbol); });
     emit messageReceived(QLatin1String("Instrument %1 was opened").arg(inst.id()));
 }
@@ -110,7 +111,7 @@ void MarketDataService::closeInstrument(const InstrumentInfo& inst)
     }
 
     m_state->closeInstrument(inst);
-    postTo(m_mediator.get(), [m = m_mediator.get(), inst] {
+    ThreadsPool::instance().runTask(m_mediator, [m = m_mediator, inst] {
         m->unsubscribe(inst.m_category, inst.m_symbol); });
     emit messageReceived(QLatin1String("Instrument %1 was closed").arg(inst.id()));
 }
@@ -125,14 +126,14 @@ void MarketDataService::selectCurrentInstrument(const InstrumentInfo &inst)
 
 void MarketDataService::loadInstruments(EnumHelpers::MarketType type)
 {
-    postTo(m_mediator.get(), [m = m_mediator.get(), type]() {
+    ThreadsPool::instance().runTask(m_mediator, [m = m_mediator, type]() {
         m->loadInstruments(type); });
 }
 
 void MarketDataService::loadKlines(const QVariantMap& params)
 {
     validateAndSend(params, Tools::buildKlinesRequest, [this](const Tools::KlinesRequest& req) {
-        postTo(m_mediator.get(), [m = m_mediator.get(), req] { m->loadKlines(req); });
+        ThreadsPool::instance().runTask(m_mediator, [m = m_mediator, req] { m->loadKlines(req); });
     });
 }
 
@@ -158,7 +159,7 @@ void MarketDataService::exportKlines(const QString &path,
     const QUrl url(path);
     const QString localPath = url.isLocalFile() ? url.toLocalFile() : path;
 
-    postTo(m_mediator.get(), [=, this, self = QPointer(this), m = m_mediator.get()] {
+    ThreadsPool::instance().runTask(m_mediator, [=, this, self = QPointer(this), m = m_mediator] {
         auto klines = m->readKlinesFromRepository(*reqStd, *reqSpecial);
 
         QMetaObject::invokeMethod(self, [=, this] {
@@ -185,7 +186,7 @@ void MarketDataService::exportTrades(const QString &path, Tools::Exporter::Expor
     const QUrl url(path);
     const QString localPath = url.isLocalFile() ? url.toLocalFile() : path;
 
-    postTo(m_mediator.get(), [=, self = QPointer(this), m = m_mediator.get()] {
+    ThreadsPool::instance().runTask(m_mediator, [=, self = QPointer(this), m = m_mediator] {
         auto trades = m_mediator->readPublicTradesFromRepository(reqStd.value());
 
         QMetaObject::invokeMethod(self, [=] {

@@ -12,14 +12,14 @@ class AccountService : public BaseService
 
 private:
 
-    std::shared_ptr<AccountState> m_state;
-    std::shared_ptr<AccountMediator> m_mediator;
+    AccountState* m_state;
+    QPointer<AccountMediator> m_mediator;
     bool m_enableTrades = false;
 
 public:
 
-    explicit AccountService(std::shared_ptr<AccountState> state,
-                            std::shared_ptr<AccountMediator> mediator,
+    explicit AccountService(AccountState* state,
+                            AccountMediator* mediator,
                             QObject* parent = nullptr);
 
     void setEnableTrades(bool enable) { m_enableTrades = enable; }

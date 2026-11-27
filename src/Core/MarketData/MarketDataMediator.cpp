@@ -28,13 +28,13 @@ static QSet<Streamer::PublicStreams> defaultStreams()
 
 MarketDataMediator::MarketDataMediator(QObject* parent) : MultiMediator(parent)
 {
-    m_publicService = std::make_unique<BybitMarketDataService>(this);
-    m_marketDataRep = std::make_unique<Repository::MarketDataRepository>(this);
+    m_publicService = new BybitMarketDataService(this);
+    m_marketDataRep = new Repository::MarketDataRepository(this);
 
-    m_pool.addStream(std::make_unique<BybitMarketDataStreamer>(Eh::MarketType::Spot, this));
-    m_pool.addStream(std::make_unique<BybitMarketDataStreamer>(Eh::MarketType::Linear, this));
+    m_pool.addStream(new BybitMarketDataStreamer(Eh::MarketType::Spot, this));
+    m_pool.addStream(new BybitMarketDataStreamer(Eh::MarketType::Linear, this));
 
-    connect(m_marketDataRep.get(), &Repository::MarketDataRepository::errorOccurred,
+    connect(m_marketDataRep, &Repository::MarketDataRepository::errorOccurred,
             this, &MarketDataMediator::errorOccurred);
 
     // Связываем Сеть (REST)
@@ -72,6 +72,14 @@ MarketDataMediator::MarketDataMediator(QObject* parent) : MultiMediator(parent)
     }
 
 
+}
+
+MarketDataMediator::~MarketDataMediator()
+{
+    forEachStreamer([](Streamer::IStreamer* s) {
+        if (s && s->isRunning())
+            s->stop();
+    });
 }
 
 void MarketDataMediator::unsubscribe(EnumHelpers::MarketType market, const QString &symbol)

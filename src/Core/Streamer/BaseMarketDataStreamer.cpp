@@ -4,8 +4,8 @@
 namespace Core::Streamer
 {
 
-BaseMarketDataStreamer::BaseMarketDataStreamer(std::unique_ptr<Tools::BaseWebSocket> websocket, QObject* parent)
-    : BaseStreamer(std::move(websocket), parent) {}
+BaseMarketDataStreamer::BaseMarketDataStreamer(Tools::BaseWebSocket* websocket, QObject* parent)
+    : BaseStreamer(websocket, parent) {}
 
 void BaseMarketDataStreamer::subscribeSymbol(const QString &symbol, QSet<PublicStreams> streams)
 {

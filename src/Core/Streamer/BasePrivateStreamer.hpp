@@ -10,7 +10,7 @@ namespace Core::Streamer
         Q_OBJECT
     public:
 
-        explicit BasePrivateStreamer(std::unique_ptr<Tools::BaseWebSocket> websocket, QObject* parent = nullptr);
+        explicit BasePrivateStreamer(Tools::BaseWebSocket* websocket, QObject* parent = nullptr);
 
         void subscribe(QSet<PrivateStreams> streams) override;
         void unsubscribe(QSet<PrivateStreams> streams) override;

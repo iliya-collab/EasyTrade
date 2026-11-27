@@ -5,7 +5,6 @@
 #include "Tools/DataModels/LogModel.hpp"
 #include <QQmlContext>
 #include <QObject>
-#include <memory>
 
 class AppCore : public QObject
 {
@@ -21,15 +20,15 @@ class AppCore : public QObject
 
 private:
 
-    std::shared_ptr<Core::MarketDataMediator> m_marketMediator;
-    std::shared_ptr<Core::MarketDataState> m_marketState;
-    std::shared_ptr<Core::MarketDataService> m_marketService;
+    Core::MarketDataMediator* m_marketMediator;
+    Core::MarketDataState* m_marketState;
+    Core::MarketDataService* m_marketService;
 
-    std::shared_ptr<Core::AccountMediator> m_accountMediator;
-    std::shared_ptr<Core::AccountState> m_accountState;
-    std::shared_ptr<Core::AccountService> m_accountService;
+    Core::AccountMediator* m_accountMediator;
+    Core::AccountState* m_accountState;
+    Core::AccountService* m_accountService;
 
-    std::unique_ptr<Core::Tools::LogModel> m_logModel;
+    Core::Tools::LogModel* m_logModel;
 
     Core::ConfigurationParams m_config{};
 
@@ -49,31 +48,6 @@ private:
 
     void readConfiguration();
 
-    void shutdownThreads();
-
-    template<class T, class... Args>
-    std::shared_ptr<T> makeInThread(QThread* th, Args&&... args)
-    {
-        auto* ctx = new QObject;
-        ctx->moveToThread(th);
-
-        T* raw = nullptr;
-        QMetaObject::invokeMethod(ctx, [&] {
-            raw = new T(std::forward<Args>(args)...);
-        }, Qt::BlockingQueuedConnection);
-
-        ctx->deleteLater();
-
-        QObject::connect(th, &QThread::finished, raw, &QObject::deleteLater);
-        return std::shared_ptr<T>(raw, [](T*) {});
-    }
-
-    template<class T, class F>
-    void postTo(T* obj, F&& f)
-    {
-        QMetaObject::invokeMethod(obj, std::forward<F>(f));
-    }
-
     explicit AppCore(QObject* parent = nullptr);
     ~AppCore() = default;
 
@@ -83,10 +57,10 @@ public:
     // --- Singleton для QML ---
     static AppCore* create(QQmlEngine*, QJSEngine*);
 
-    Core::MarketDataState* getMarketState() const { return m_marketState.get(); }
-    Core::MarketDataService* getMarketService() const { return m_marketService.get(); }
-    Core::AccountState* getAccountState() const { return m_accountState.get(); }
-    Core::AccountService* getAccountService() const { return m_accountService.get(); }
-    Core::Tools::LogModel* getLogModel() const { return m_logModel.get(); }
+    Core::MarketDataState* getMarketState() const { return m_marketState; }
+    Core::MarketDataService* getMarketService() const { return m_marketService; }
+    Core::AccountState* getAccountState() const { return m_accountState; }
+    Core::AccountService* getAccountService() const { return m_accountService; }
+    Core::Tools::LogModel* getLogModel() const { return m_logModel; }
 
 };

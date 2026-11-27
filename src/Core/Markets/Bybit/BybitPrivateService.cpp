@@ -17,7 +17,7 @@ using OpenOrdersJob = PagedJob<OpenOrdersRequest, OrderInfo>;
 using TradeHistoryJob = PagedJob<TradeHistoryRequest, ExecutionInfo>;
 
 Core::BybitPrivateService::BybitPrivateService(QObject *parent)
-    : BasePrivateService(std::make_unique<Tools::BybitRestAPI>(parent), parent)
+    : BasePrivateService(new Tools::BybitRestAPI(parent), parent)
 {
     registerHandler<Handlers::GetBybitInfoAboutAPIHandler>();
     registerHandler<Handlers::GetBybitWalletBalanceHandler>();

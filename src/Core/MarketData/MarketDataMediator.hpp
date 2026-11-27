@@ -12,13 +12,14 @@ class MarketDataMediator : public MultiMediator
     Q_OBJECT
 private:
 
-    std::unique_ptr<Service::IMarketDataService> m_publicService;
-    std::unique_ptr<Repository::MarketDataRepository> m_marketDataRep;
+    Service::IMarketDataService* m_publicService;
+    Repository::MarketDataRepository* m_marketDataRep;
     ConnectionsPool m_pool; // Хранит соединения для spot и linear рынков
 
 public:
 
     explicit MarketDataMediator(QObject* parent = nullptr);
+    ~MarketDataMediator() override;
 
     void subscribe(EnumHelpers::MarketType market, const QString& symbol);
     void unsubscribe(EnumHelpers::MarketType market, const QString &symbol);

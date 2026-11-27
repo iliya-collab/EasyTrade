@@ -9,7 +9,7 @@ int main(int argc, char *argv[])
 
     QGuiApplication app(argc, argv);
 
-    app.setWindowIcon(QIcon("://icons/icon_app.png"));
+    app.setWindowIcon(QIcon("://icons/icon_app.svg"));
 
     QCoreApplication::setOrganizationName("EasyTrade");
     QCoreApplication::setOrganizationDomain("easytrade.local");

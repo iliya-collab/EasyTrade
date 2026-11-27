@@ -10,12 +10,12 @@ class MarketDataService : public BaseService {
 
 private:
 
-    std::shared_ptr<MarketDataState> m_state;
-    std::shared_ptr<MarketDataMediator> m_mediator;
+    MarketDataState* m_state;
+    QPointer<MarketDataMediator> m_mediator;
 
 public:
 
-    explicit MarketDataService(std::shared_ptr<MarketDataState> state, std::shared_ptr<MarketDataMediator> mediator, QObject *parent = nullptr);
+    explicit MarketDataService(MarketDataState* state, MarketDataMediator* mediator, QObject *parent = nullptr);
 
     Q_INVOKABLE void run();
     Q_INVOKABLE void restart();

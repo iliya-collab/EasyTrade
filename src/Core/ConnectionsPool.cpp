@@ -13,15 +13,15 @@ bool Core::ConnectionsPool::contains(Tools::Types::EnumHelpers::MarketType marke
     return m_pool.find(key) != m_pool.end();
 }
 
-void Core::ConnectionsPool::addStream(std::unique_ptr<Streamer::IStreamer> stream)
+void Core::ConnectionsPool::addStream(Streamer::IStreamer* stream)
 {
     if (!stream)
         return;
 
-    Streamer::IStreamer* raw = stream.get();
+    Streamer::IStreamer* raw = stream;
     const auto key = stream->id().toStdString();
 
-    auto [it, inserted] = m_pool.emplace(key, std::move(stream));
+    auto [it, inserted] = m_pool.emplace(key, stream);
     if (!inserted)
         return;
 
@@ -32,7 +32,7 @@ Core::Streamer::IStreamer* Core::ConnectionsPool::operator[] (Eh::MarketType mar
 {
     const auto key = Eh::marketTypeToApiString(market).toStdString();
     const auto it = m_pool.find(key);
-    return (it != m_pool.end()) ? it->second.get() : nullptr;
+    return (it != m_pool.end()) ? it->second : nullptr;
 }
 
 std::vector<Core::Streamer::IStreamer *> Core::ConnectionsPool::streams() const

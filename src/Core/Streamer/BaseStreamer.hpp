@@ -19,29 +19,29 @@ public:
 
     using Handler = IStreamHandler<TSignals>;
 
-    explicit BaseStreamer(std::unique_ptr<Tools::BaseWebSocket> ws, QObject* parent = nullptr)
+    explicit BaseStreamer(Tools::BaseWebSocket* ws, QObject* parent = nullptr)
         : QObject(parent)
-        , m_signaller(std::make_unique<TSignals>(this))
-        , m_webSocket(std::move(ws))
+        , m_signaller(new TSignals(this))
+        , m_webSocket(ws)
     {
         if (!m_webSocket)
             return;
-        connect(m_webSocket.get(), &Tools::BaseWebSocket::connected,       this, [this] { onStarted(); });
-        connect(m_webSocket.get(), &Tools::BaseWebSocket::disconnected,    this, [this] { onStopped(); });
-        connect(m_webSocket.get(), &Tools::BaseWebSocket::pingMeasured,    this, [this](qint64 ms) { onPingMeasured(ms); });
-        connect(m_webSocket.get(), &Tools::BaseWebSocket::errorOccurred,   this, [this](const QString& e) { onErrorOccurred(e); });
-        connect(m_webSocket.get(), &Tools::BaseWebSocket::messageReceived, this, [this](const QJsonObject& m) { onMessageReceived(m); });
+        connect(m_webSocket, &Tools::BaseWebSocket::connected,       this, [this] { onStarted(); });
+        connect(m_webSocket, &Tools::BaseWebSocket::disconnected,    this, [this] { onStopped(); });
+        connect(m_webSocket, &Tools::BaseWebSocket::pingMeasured,    this, [this](qint64 ms) { onPingMeasured(ms); });
+        connect(m_webSocket, &Tools::BaseWebSocket::errorOccurred,   this, [this](const QString& e) { onErrorOccurred(e); });
+        connect(m_webSocket, &Tools::BaseWebSocket::messageReceived, this, [this](const QJsonObject& m) { onMessageReceived(m); });
     }
 
     ~BaseStreamer() override
     {
         if (!m_webSocket)
             return;
-        QObject::disconnect(m_webSocket.get(), nullptr, this, nullptr);
+        QObject::disconnect(m_webSocket, nullptr, this, nullptr);
         m_webSocket->close();
     }
 
-    TSignals* signaller() const override { return m_signaller.get(); }
+    TSignals* signaller() const override { return m_signaller; }
 
     void start() override
     {
@@ -102,7 +102,7 @@ protected:
         {
             if (topic.startsWith(prefix))
             {
-                h->handle(this->id(), msg, m_signaller.get());
+                h->handle(this->id(), msg, m_signaller);
                 return;
             }
         }
@@ -142,8 +142,8 @@ protected:
             this->sendUnsubscriptionMessage(gone);
     }
 
-    std::unique_ptr<TSignals> m_signaller;
-    std::unique_ptr<Tools::BaseWebSocket> m_webSocket;
+    TSignals* m_signaller;
+    QPointer<Tools::BaseWebSocket> m_webSocket;
     QSet<QString> m_usedStreams;
     std::map<QString, std::unique_ptr<Handler>> m_handlers;
 };

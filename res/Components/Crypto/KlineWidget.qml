@@ -12,7 +12,6 @@ Item {
     property int currentCategory: AppCore.marketState.current.info.category
     property string currentSymbol: AppCore.marketState.current.info.symbol
     property string currentInterval: "1"
-    property int limit: 200
     property alias enableVolumeChart: chart.enableShowVolumes
     readonly property var store: AppCore.marketState.current.klineStore
 
@@ -59,8 +58,7 @@ Item {
             {
                 "category": EnumHelpers.marketTypeToApiString(currentCategory),
                 "symbol": currentSymbol,
-                "interval": interval,
-                "limit": limit
+                "interval": interval
             }
         )
     }

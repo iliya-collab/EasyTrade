@@ -7,9 +7,9 @@ namespace Core {
 
 AccountMediator::AccountMediator(QObject* parent) : SingleMediator(parent)
 {
-    m_privateService    = std::make_unique<BybitPrivateService>(this);
-    m_privateStreamer   = std::make_unique<BybitPrivateStreamer>(this);
-    m_accountDataRep    = std::make_unique<Repository::AccountDataRepository>(this);
+    m_privateService    = new BybitPrivateService(this);
+    m_privateStreamer   = new BybitPrivateStreamer(this);
+    m_accountDataRep    = new Repository::AccountDataRepository(this);
 
     bindService(m_privateService->signaller());
     bindStreamer(m_privateStreamer->signaller());
@@ -64,9 +64,15 @@ AccountMediator::AccountMediator(QObject* parent) : SingleMediator(parent)
     connect(m_privateStreamer->signaller(), &Streamer::PrivateStreamerSignals::walletUpdated,
             this, &AccountMediator::onWalletReady);
 
-    connect(m_accountDataRep.get(), & Repository::AccountDataRepository::errorOccurred,
+    connect(m_accountDataRep, & Repository::AccountDataRepository::errorOccurred,
             this, &AccountMediator::errorOccurred);
 
+}
+
+AccountMediator::~AccountMediator()
+{
+    if (m_privateStreamer && m_privateStreamer->isRunning())
+        m_privateStreamer->stop();
 }
 
 void AccountMediator::subscribe()

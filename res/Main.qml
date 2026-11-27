@@ -262,10 +262,10 @@ ApplicationWindow {
 
         header: CustomToolBar {
             modelToolButtons: [
-                { id: "btn_run",        icon: "qrc:/icons/icon_play.png" },
-                { id: "btn_restart",    icon: "qrc:/icons/icon_restart.png" },
-                { id: "btn_stop",       icon: "qrc:/icons/icon_stop.png" },
-                { id: "btn_wallet",     icon: "qrc:/icons/icon_wallet.png", rightAligned: true },
+                { id: "btn_run",        icon: "qrc:/icons/icon_play.svg" },
+                { id: "btn_restart",    icon: "qrc:/icons/icon_restart.svg" },
+                { id: "btn_stop",       icon: "qrc:/icons/icon_stop.svg" },
+                { id: "btn_wallet",     icon: "qrc:/icons/icon_wallet.svg", rightAligned: true },
             ]
             onButtonClicked: function(id, name) {
                 if (id === "btn_run")

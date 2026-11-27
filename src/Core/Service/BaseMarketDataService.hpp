@@ -10,8 +10,8 @@ class BaseMarketDataService : public BaseRestService<MarketDataServiceSignals, I
     Q_OBJECT
 public:
 
-    explicit BaseMarketDataService(std::unique_ptr<Tools::BaseRestAPI> api, QObject* parent = nullptr)
-        : BaseRestService(std::move(api), parent)
+    explicit BaseMarketDataService(Tools::BaseRestAPI* api, QObject* parent = nullptr)
+        : BaseRestService(api, parent)
     {
         connect(signaller(), &MarketDataServiceSignals::instrumentsInfoPageReceived,
                 this, &BaseMarketDataService::onInstrumentsInfoPageReceived);

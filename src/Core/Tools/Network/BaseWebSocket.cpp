@@ -69,32 +69,32 @@ namespace Core::Tools
         sslConfig.setPeerVerifyMode(QSslSocket::VerifyPeer);
         sslConfig.setProtocol(QSsl::TlsV1_2OrLater);
 
-        m_pingTimer = std::make_unique<QTimer>(this);
-        m_webSocket = std::make_unique<QWebSocket>("", QWebSocketProtocol::VersionLatest, this);
+        m_pingTimer = new QTimer(this);
+        m_webSocket = new QWebSocket("", QWebSocketProtocol::VersionLatest, this);
         m_webSocket->setSslConfiguration(sslConfig);
 
-        m_reconnectTimer = std::make_unique<QTimer>(this);
+        m_reconnectTimer = new QTimer(this);
         m_reconnectTimer->setSingleShot(true);
     }
 
     void BaseWebSocket::setupConnections()
     {
-        connect(m_webSocket.get(), &QWebSocket::connected, this, &BaseWebSocket::onConnected);
-        connect(m_webSocket.get(), &QWebSocket::disconnected, this, [this]() {
+        connect(m_webSocket, &QWebSocket::connected, this, &BaseWebSocket::onConnected);
+        connect(m_webSocket, &QWebSocket::disconnected, this, [this]() {
             this->onDisconnected();
             if (!m_isManualClose)
                 m_reconnectTimer->start(m_reconnectDelay);
         });
-        connect(m_webSocket.get(), &QWebSocket::textMessageReceived, this, &BaseWebSocket::onTextMessageReceived);
-        connect(m_webSocket.get(), &QWebSocket::bytesWritten, this, &BaseWebSocket::onBytesWritten);
-        connect(m_webSocket.get(), &QWebSocket::errorOccurred, this, [this](QAbstractSocket::SocketError error) {
+        connect(m_webSocket, &QWebSocket::textMessageReceived, this, &BaseWebSocket::onTextMessageReceived);
+        connect(m_webSocket, &QWebSocket::bytesWritten, this, &BaseWebSocket::onBytesWritten);
+        connect(m_webSocket, &QWebSocket::errorOccurred, this, [this](QAbstractSocket::SocketError error) {
             this->onError(error);
             if (!m_isManualClose)
                 m_reconnectTimer->start(m_reconnectDelay);
         });
-        connect(m_webSocket.get(), &QWebSocket::sslErrors, this, &BaseWebSocket::onSslErrors);
-        connect(m_pingTimer.get(), &QTimer::timeout, this, &BaseWebSocket::onPing);
-        connect(m_reconnectTimer.get(), &QTimer::timeout, this, &BaseWebSocket::attemptReconnect);
+        connect(m_webSocket, &QWebSocket::sslErrors, this, &BaseWebSocket::onSslErrors);
+        connect(m_pingTimer, &QTimer::timeout, this, &BaseWebSocket::onPing);
+        connect(m_reconnectTimer, &QTimer::timeout, this, &BaseWebSocket::attemptReconnect);
     }
 
     void BaseWebSocket::attemptReconnect()

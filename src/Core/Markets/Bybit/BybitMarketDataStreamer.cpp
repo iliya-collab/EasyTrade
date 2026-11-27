@@ -17,8 +17,6 @@ BybitMarketDataStreamer::BybitMarketDataStreamer(EnumHelpers::MarketType type, Q
         parent
     )
 {
-    qDebug() << Q_FUNC_INFO << "called from:" << QThread::currentThread();
-
     registerHandler<Handlers::BybitTickerStreamHandler>();
     registerHandler<Handlers::BybitOrderbookStreamHandler>();
     registerHandler<Handlers::BybitKlineStreamHandler>();

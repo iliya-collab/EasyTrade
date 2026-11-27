@@ -22,16 +22,16 @@ public:
 
     using Handler = IResponseHandler<TSignals>;
 
-    explicit BaseRestService(std::unique_ptr<Tools::BaseRestAPI> api, QObject* parent = nullptr)
+    explicit BaseRestService(Tools::BaseRestAPI* api, QObject* parent = nullptr)
         : QObject(parent)
-        , m_signaller(std::make_unique<TSignals>(this))
-        , m_currentApi(std::move(api))
+        , m_signaller(new TSignals(this))
+        , m_currentApi(api)
     {
-        connect(m_currentApi.get(), &Tools::BaseRestAPI::downloadProgress,
-                m_signaller.get(), &ServiceSignals::downloadProgress, Qt::UniqueConnection);
-        connect(m_currentApi.get(), &Tools::BaseRestAPI::errorOccurred,
-                m_signaller.get(), &ServiceSignals::errorOccurred, Qt::UniqueConnection);
-        connect(m_currentApi.get(), &Tools::BaseRestAPI::dataReceived,
+        connect(m_currentApi, &Tools::BaseRestAPI::downloadProgress,
+                m_signaller, &ServiceSignals::downloadProgress, Qt::UniqueConnection);
+        connect(m_currentApi, &Tools::BaseRestAPI::errorOccurred,
+                m_signaller, &ServiceSignals::errorOccurred, Qt::UniqueConnection);
+        connect(m_currentApi, &Tools::BaseRestAPI::dataReceived,
                 this, [this](const QUrl& url, const QByteArray& data, const QVariant& ctx) {
                     onDataReceived(url, data, ctx);
                 });
@@ -39,7 +39,7 @@ public:
 
     ~BaseRestService() override = default;
 
-    TSignals* signaller() const override { return m_signaller.get(); }
+    TSignals* signaller() const override { return m_signaller; }
 
 protected:
 
@@ -53,7 +53,7 @@ protected:
             emit m_signaller->errorOccurred("Unknown endpoint: " + path);
             return;
         }
-        it->second->handle(QJsonDocument::fromJson(data).object(), context, m_signaller.get());
+        it->second->handle(QJsonDocument::fromJson(data).object(), context, m_signaller);
     }
 
     template<typename H>
@@ -84,12 +84,10 @@ protected:
             static_assert(sizeof...(Args) < 0, "Endpoint doesn't match GET or POST signature");
     }
 
-    std::unique_ptr<Tools::BaseRestAPI> m_currentApi;
-
-private:
-
+    QPointer<Tools::BaseRestAPI> m_currentApi;
     std::map<QString, std::unique_ptr<Handler>> m_handlers;
-    std::unique_ptr<TSignals> m_signaller;
+    TSignals* m_signaller;
+
 };
 
 }

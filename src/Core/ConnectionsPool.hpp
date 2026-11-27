@@ -2,7 +2,6 @@
 #define CONNECTIONSPOOL_HPP
 #include <string>
 #include <map>
-#include <memory>
 #include "Streamer/IStreamer.hpp"
 #include "Tools/Types/EnumHelpers.hpp"
 
@@ -15,7 +14,7 @@ private:
 
     using Eh = Tools::Types::EnumHelpers;
 
-    std::map<std::string, std::unique_ptr<Streamer::IStreamer>> m_pool;
+    std::map<std::string, Streamer::IStreamer*> m_pool;
     std::vector<Streamer::IStreamer*> m_hashPool;
 
 public:
@@ -26,7 +25,7 @@ public:
 
     bool contains(Eh::MarketType market) const;
 
-    void addStream(std::unique_ptr<Streamer::IStreamer> stream);
+    void addStream(Streamer::IStreamer* stream);
 
     Streamer::IStreamer* operator[] (Eh::MarketType market) const;
 

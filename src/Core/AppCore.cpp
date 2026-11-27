@@ -1,4 +1,5 @@
 #include "AppCore.hpp"
+#include "ThreadsPool.hpp"
 #include "Config/ConfigurationManager.hpp"
 #include "Tools/LogManager.hpp"
 #include "Tools/Logging.hpp"
@@ -35,9 +36,6 @@ AppCore *AppCore::create(QQmlEngine *, QJSEngine *)
 
 void AppCore::initCore()
 {
-    connect(QCoreApplication::instance(), &QCoreApplication::aboutToQuit,
-            this, &AppCore::shutdownThreads);
-
     initLogging();
     initMarketService();
     initAccountService();
@@ -56,30 +54,33 @@ void AppCore::initLogging()
     Core::Tools::LogManager::instance().setStdLogEnabled(false);
     Core::Tools::LogManager::instance().setLogFileEnabled(true);
     Core::Tools::LogManager::instance().setLogFile("app.log");
-    m_logModel = std::make_unique<Core::Tools::LogModel>();
+    m_logModel = new Core::Tools::LogModel(this);
 }
 
 void AppCore::initMarketService()
 {
-    m_marketThread = new QThread(this);
-    m_marketThread->setObjectName("market-worker");
-    m_marketThread->start();
+    auto& pool = Core::ThreadsPool::instance();
+    pool.createThread("market-worker");
+    pool.startThread("market-worker");
 
-    m_marketMediator = makeInThread<Core::MarketDataMediator>(m_marketThread);
-    m_marketState = std::make_shared<Core::MarketDataState>(this);
-    m_marketService = std::make_shared<Core::MarketDataService>(m_marketState, m_marketMediator, this);
+    m_marketMediator = new Core::MarketDataMediator();
+    pool.moveWorkerToThread("market-worker", m_marketMediator);
 
-    connect(m_marketService.get(), &Core::MarketDataService::messageReceived,
+    m_marketState = new Core::MarketDataState(this);
+    m_marketService = new Core::MarketDataService(m_marketState, m_marketMediator, this);
+
+    connect(m_marketService, &Core::MarketDataService::messageReceived,
             this, [](const QString& m) { marketInfo().noquote() << m; });
-    connect(m_marketService.get(), &Core::MarketDataService::warningOccurred,
+    connect(m_marketService, &Core::MarketDataService::warningOccurred,
             this, [](const QString& w) { marketWarn().noquote() << w; });
-    connect(m_marketService.get(), &Core::MarketDataService::errorOccurred,
+    connect(m_marketService, &Core::MarketDataService::errorOccurred,
             this, [](const QString& e) { marketCrit().noquote() << e; });
 }
 
 void AppCore::runMarketService()
 {
-    postTo(m_marketMediator.get(), [m = m_marketMediator.get(), cfg = m_config] {
+    auto& pool = Core::ThreadsPool::instance();
+    pool.runTask(m_marketMediator, [m = m_marketMediator, cfg = m_config] {
         m->init(cfg.testnet);
         m->loadInstruments(EnumHelpers::MarketType::Spot);
         m->loadInstruments(EnumHelpers::MarketType::Linear);
@@ -90,27 +91,28 @@ void AppCore::runMarketService()
 
 void AppCore::initAccountService()
 {
-    m_accountThread = new QThread(this);
-    m_accountThread->setObjectName("account-worker");
-    m_accountThread->start();
+    auto& pool = Core::ThreadsPool::instance();
+    pool.createThread("account-worker");
+    pool.startThread("account-worker");
 
-    m_accountMediator = makeInThread<Core::AccountMediator>(m_accountThread);
-    m_accountState = std::make_shared<Core::AccountState>(this);
-    m_accountService = std::make_shared<Core::AccountService>(m_accountState, m_accountMediator, this);
+    m_accountMediator = new Core::AccountMediator();
+    pool.moveWorkerToThread("account-worker", m_accountMediator);
 
-    connect(m_accountService.get(), &Core::AccountService::messageReceived,
+    m_accountState = new Core::AccountState(this);
+    m_accountService = new Core::AccountService(m_accountState, m_accountMediator, this);
+
+    connect(m_accountService, &Core::AccountService::messageReceived,
             this, [](const QString& m) { accountInfo().noquote() << m; });
-    connect(m_accountService.get(), &Core::AccountService::warningOccurred,
+    connect(m_accountService, &Core::AccountService::warningOccurred,
             this, [](const QString& w) { accountWarn().noquote() << w; });
-    connect(m_accountService.get(), &Core::AccountService::errorOccurred,
+    connect(m_accountService, &Core::AccountService::errorOccurred,
             this, [](const QString& e) { accountCrit().noquote() << e; });
 }
 
 void AppCore::runAccountService()
 {
-    m_accountMediator->init(m_config.apis[m_config.activeApi], m_config.testnet);
-
-    postTo(m_accountMediator.get(), [m = m_accountMediator.get(), cfg = m_config] {
+    auto& pool = Core::ThreadsPool::instance();
+    pool.runTask(m_accountMediator, [m = m_accountMediator, cfg = m_config] {
         if (!cfg.apis.contains(cfg.activeApi))
             return;
 
@@ -147,12 +149,4 @@ void AppCore::readConfiguration()
         coreWarn().noquote() << "Trading was disabled";
 
     coreInfo() << "-------------------------------------------";
-}
-
-void AppCore::shutdownThreads()
-{
-    for (auto* th : {m_marketThread, m_accountThread}) {
-        th->quit();
-        th->wait();
-    }
 }
