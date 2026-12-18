@@ -4,7 +4,7 @@ namespace Core::Tools {
 
     int PublicTradesModel::rowCount(const QModelIndex &parent) const
     {
-        return m_trades.size();
+        return parent.isValid() ? 0 : int(m_trades.size());
     }
 
     QVariant PublicTradesModel::data(const QModelIndex &index, int role) const
@@ -35,25 +35,17 @@ namespace Core::Tools {
     QHash<int, QByteArray> PublicTradesModel::roleNames() const
     {
         return {
-            {TimeRole, "tradeTime"},
-            {PriceRole, "tradePrice"},
-            {VolumeRole, "tradeVolume"},
-            {TurnoverRole, "tradeTurnover"},
-            {SideRole, "tradeSide"}
+            {TimeRole,      "tradeTime"},
+            {PriceRole,     "tradePrice"},
+            {VolumeRole,    "tradeVolume"},
+            {TurnoverRole,  "tradeTurnover"},
+            {SideRole,      "tradeSide"}
         };
     }
 
     void PublicTradesModel::addTrade(const PublicTradeInfo &item)
     {
-        beginInsertRows(QModelIndex(), 0, 0);
-        m_trades.prepend(item);
-        endInsertRows();
-
-        if (m_trades.size() > m_nTrades) {
-            beginRemoveRows(QModelIndex(), m_trades.size() - 1, m_trades.size() - 1);
-            m_trades.removeLast();
-            endRemoveRows();
-        }
+        addTradeBatch({item});
     }
 
     void PublicTradesModel::addTradeBatch(const PublicTrades& items)
@@ -61,21 +53,32 @@ namespace Core::Tools {
         if (items.isEmpty())
             return;
 
-        int count = items.size();
-        int oldSize = m_trades.size();
+        const int take = qMin(int(items.size()), m_maxTradesInMemory);
 
-        beginInsertRows(QModelIndex(), oldSize, oldSize + count - 1);
-        for (const auto& item : items)
-            m_trades.append(item);
+        beginInsertRows({}, 0, take - 1);
+        for (int i = 0; i < take; ++i)
+            m_trades.prepend(items[items.size() - take + i]);
         endInsertRows();
 
-        if (m_trades.size() > m_nTrades) {
-            int excess = m_trades.size() - m_nTrades;
-            beginRemoveRows(QModelIndex(), 0, excess - 1);
-            for (int i = 0; i < excess; ++i)
-                m_trades.removeFirst();
-            endRemoveRows();
-        }
+        clip();
+    }
+
+    void PublicTradesModel::setMaxTradesInMemory(int n)
+    {
+        m_maxTradesInMemory = n;
+        clip();
+    }
+
+    void PublicTradesModel::clip()
+    {
+        const int excess = int(m_trades.size()) - m_maxTradesInMemory;
+        if (excess <= 0)
+            return;
+
+        const int first = int(m_trades.size()) - excess;
+        beginRemoveRows({}, first, m_trades.size() - 1);
+        m_trades.remove(first, excess);
+        endRemoveRows();
     }
 
 }

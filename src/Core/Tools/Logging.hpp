@@ -6,6 +6,7 @@
 Q_DECLARE_LOGGING_CATEGORY(lcCore)
 Q_DECLARE_LOGGING_CATEGORY(lcMarket)
 Q_DECLARE_LOGGING_CATEGORY(lcAccount)
+Q_DECLARE_LOGGING_CATEGORY(lcTrading)
 
 #define coreDebug()    qCDebug(lcCore)
 #define coreInfo()     qCInfo(lcCore)
@@ -21,5 +22,10 @@ Q_DECLARE_LOGGING_CATEGORY(lcAccount)
 #define accountInfo()  qCInfo(lcAccount)
 #define accountWarn()  qCWarning(lcAccount)
 #define accountCrit()  qCCritical(lcAccount)
+
+#define tradingDebug() qCDebug(lcTrading)
+#define tradingInfo()  qCInfo(lcTrading)
+#define tradingWarn()  qCWarning(lcTrading)
+#define tradingCrit()  qCCritical(lcTrading)
 
 #endif // LOGGING_HPP

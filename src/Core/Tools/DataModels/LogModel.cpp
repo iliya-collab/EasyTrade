@@ -65,6 +65,24 @@ void LogModel::clear()
     emit errorCountChanged();
 }
 
+QString LogModel::copyAll() const
+{
+    QStringList lines;
+    lines.reserve(rowCount());
+    for (int i = 0; i < rowCount(); ++i)
+        lines << lineAt(i);
+    return lines.join(QLatin1Char('\n'));
+}
+
+QString LogModel::lineAt(int row) const
+{
+    const QModelIndex idx = index(row, 0);
+    return QLatin1String("[%1] %2: %3").arg(
+        data(idx, LogModel::TimeRole).toString(),
+        data(idx, LogModel::CategoryRole).toString(),
+        data(idx, LogModel::MessageRole).toString());
+}
+
 int LogModel::rowCount(const QModelIndex& parent) const
 {
     return parent.isValid() ? 0 : int(m_entries.size());

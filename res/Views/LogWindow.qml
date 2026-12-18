@@ -15,15 +15,10 @@ Window {
     title: "Logs"
     color: Theme.windowColor
 
-    readonly property var logModel: LogFilterProxyModel {
+    readonly property var filteredLogModel: LogFilterProxyModel {
         sourceModel: AppCore.logModel
-        logLevel: ""
-    }
-
-    property int appliedCount: 0
-
-    function esc(s) {
-        return s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;")
+        level: ""
+        category: ""
     }
 
     function colorFor(level) {
@@ -32,53 +27,159 @@ Window {
              :                       "#dddddd"
     }
 
-    function lineHtml(row) {
-        return "<span style='color:" + colorFor(logModel.levelAt(row)) + "'>"
-             + esc(logModel.lineAt(row)) + "</span>"
+    function setLevel(value) {
+        filteredLogModel.level = value
+        Qt.callLater(list.toEnd)
     }
 
-    function isAtEnd() {
-        var bar = scroll.ScrollBar.vertical
-        return bar.position + bar.size >= 0.999
+    function setCategory(value) {
+        filteredLogModel.category = value
+        Qt.callLater(list.toEnd)
     }
 
-    function scrollToEnd() {
-        var bar = scroll.ScrollBar.vertical
-        bar.position = 1.0 - bar.size
+    function resetFilters() {
+        filteredLogModel.level = ""
+        filteredLogModel.category = ""
+        Qt.callLater(list.toEnd)
     }
 
-    function rebuild() {
-        var stick = isAtEnd()
+    // Текст активных фильтров для строки статуса
+    function filterSummary() {
         var parts = []
-        var n = logModel.rowCount()
-        for (var i = 0; i < n; ++i)
-            parts.push(lineHtml(i))
-        logView.text = parts.join("<br>")
-        appliedCount = n
-        if (stick) Qt.callLater(scrollToEnd)
+        if (filteredLogModel.level !== "")
+            parts.push("level: " + filteredLogModel.level)
+        if (filteredLogModel.category !== "")
+            parts.push("category: " + filteredLogModel.category)
+        return parts.length ? parts.join(", ") : "all"
     }
 
-    function appendRows(first, last) {
-        var stick = isAtEnd()
-        for (var i = first; i <= last; ++i)
-            logView.append(lineHtml(i))
-        appliedCount = logModel.rowCount()
-        if (stick) Qt.callLater(scrollToEnd)
+    TextEdit {
+        id: clipboardHelper
+        visible: false
     }
 
-    Connections {
-        target: root.logModel
+    function copyFiltered() {
+        clipboardHelper.text = filteredLogModel.copyAll()
+        clipboardHelper.selectAll()
+        clipboardHelper.copy()
+    }
 
-        function onRowsInserted(parent, first, last) {
-            if (first === root.appliedCount) root.appendRows(first, last)
-            else root.rebuild()
+    function copyAll() {
+        clipboardHelper.text = AppCore.logModel.copyAll()
+        clipboardHelper.selectAll()
+        clipboardHelper.copy()
+    }
+
+    Shortcut {
+        sequence: "Ctrl+C"
+        onActivated: root.copyFiltered()()()
+    }
+
+    Shortcut {
+        sequence: "Ctrl+Shift+C"
+        onActivated: root.copyAll()()
+    }
+
+    // Пункт-радиокнопка для фильтра
+    component FilterItem: MenuItem {
+        property string current: ""
+        property string value: ""
+        checkable: true
+        autoExclusive: true
+        checked: current === value
+    }
+
+    CustomMenu {
+        id: filterMenu
+
+        CustomMenu {
+            title: "Level"
+
+            FilterItem {
+                text: "All"
+                current: root.filteredLogModel.level
+                value: ""
+                onTriggered: root.setLevel("")
+            }
+            FilterItem {
+                text: "Errors"
+                current: root.filteredLogModel.level
+                value: "error"
+                onTriggered: root.setLevel("error")
+            }
+            FilterItem {
+                text: "Warnings"
+                current: root.filteredLogModel.level
+                value: "warning"
+                onTriggered: root.setLevel("warning")
+            }
+            FilterItem {
+                text: "Info"
+                current: root.filteredLogModel.level
+                value: "info"
+                onTriggered: root.setLevel("info")
+            }
         }
-        function onRowsRemoved()   { root.rebuild() }
-        function onModelReset()    { root.rebuild() }
-        function onLayoutChanged() { root.rebuild() }
-    }
 
-    Component.onCompleted: rebuild()
+        CustomMenu {
+            title: "Category"
+
+            FilterItem {
+                text: "All"
+                current: root.filteredLogModel.category
+                value: ""
+                onTriggered: root.setCategory("")
+            }
+            FilterItem {
+                text: "Core"
+                current: root.filteredLogModel.category
+                value: "app.core"
+                onTriggered: root.setCategory("app.core")
+            }
+            FilterItem {
+                text: "Market"
+                current: root.filteredLogModel.category
+                value: "app.market"
+                onTriggered: root.setCategory("app.market")
+            }
+            FilterItem {
+                text: "Account"
+                current: root.filteredLogModel.category
+                value: "app.account"
+                onTriggered: root.setCategory("app.account")
+            }
+            FilterItem {
+                text: "Trading"
+                current: root.filteredLogModel.category
+                value: "app.trading"
+                onTriggered: root.setCategory("app.trading")
+            }
+        }
+
+        MenuSeparator {}
+
+        CustomMenu {
+            title: "Actions"
+
+            MenuItem {
+                text: "Reset filters"
+                onTriggered: root.resetFilters()
+            }
+            MenuItem {
+                text: "Copy"
+                onTriggered: root.copyFiltered()
+            }
+            MenuItem {
+                text: "Copy all"
+                onTriggered: root.copyAll()
+            }
+            MenuItem {
+                text: "Clear"
+                onTriggered: AppCore.logModel.clear()
+            }
+        }
+
+    }
 
     ColumnLayout {
         anchors.fill: parent
@@ -86,48 +187,69 @@ Window {
         spacing: 6
 
         RowLayout {
-            CustomTabBar {
-                modelTabs: [
-                    { text: "All",         level: "" },
-                    { text: "Errors",      level: "error" },
-                    { text: "Warnings",    level: "warning" },
-                    { text: "Info",        level: "info" }
-                ]
-                onCurrentIndexChanged: {
-                    var logLevel = modelTabs[currentIndex].level
-                    logModel.logLevel = logLevel
-                    Qt.callLater(root.rebuild)
-                }
+            CustomText {
+                text: "Filter: " + root.filterSummary()
+                color: Theme.textColor
             }
             Item { Layout.fillWidth: true }
             PingIndicator {
                 pingValue: AppCore.marketState.pingMs
             }
-            CustomButton {
-                text: "Clear"
-                onClicked: if (AppCore.logModel) AppCore.logModel.clear()
-            }
         }
 
-        ScrollView {
-            id: scroll
+        ListView {
+            id: list
             Layout.fillWidth: true
             Layout.fillHeight: true
             clip: true
+            model: root.filteredLogModel
+            boundsBehavior: Flickable.StopAtBounds
+            reuseItems: true
+            cacheBuffer: 400
 
-            TextArea {
-                id: logView
-                readOnly: true
-                selectByMouse: true
-                persistentSelection: true
-                wrapMode: TextEdit.WordWrap
-                textFormat: TextEdit.RichText
-                color: Theme.textColor
-                selectionColor: Theme.selectColor
-                selectedTextColor: Theme.selectTextColor
-                background: null
+            ScrollBar.vertical: ScrollBar {}
+
+            property bool stick: true
+
+            function toEnd() {
+                positionViewAtEnd()
+                stick = false
             }
 
+            // ПКМ по списку - контекстное меню с фильтрами
+            TapHandler {
+                acceptedButtons: Qt.RightButton
+                onTapped: filterMenu.popup()
+            }
+
+            Connections {
+                target: root.filteredLogModel
+
+                function onRowsAboutToBeInserted() {
+                    list.stick = list.stick || list.atYEnd
+                }
+                function onRowsInserted() {
+                    if (list.stick)
+                        Qt.callLater(list.toEnd)
+                }
+                function onModelReset() {
+                    Qt.callLater(list.toEnd)
+                }
+            }
+
+            Component.onCompleted: Qt.callLater(toEnd)
+
+            delegate: CustomText {
+                required property string time
+                required property string level
+                required property string category
+                required property string message
+
+                width: ListView.view.width
+                wrapMode: TextEdit.Wrap
+                color: root.colorFor(level)
+                text: "[" + time + "] " + category + ": " + message
+            }
         }
     }
 }

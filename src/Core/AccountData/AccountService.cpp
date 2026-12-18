@@ -64,11 +64,6 @@ Core::AccountService::AccountService(AccountState* state, AccountMediator* media
             this, &AccountService::onErrorOccurred);
 }
 
-void Core::AccountService::init(const Api &api, bool isTestnet)
-{
-    m_mediator->init(api, isTestnet);
-}
-
 void Core::AccountService::run()
 {
     ThreadsPool::instance().runTask(m_mediator, [m = m_mediator]() { m->runStreamer(); });

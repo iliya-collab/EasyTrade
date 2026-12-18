@@ -150,6 +150,14 @@ namespace Core::Tools {
         m_rows.append(k);
         endInsertRows();
 
+        const int extra = int(m_rows.size()) - m_source->seriesSize(m_timeframe);
+        if (extra > 0)
+        {
+            beginRemoveRows(QModelIndex(), 0, extra - 1);
+            m_rows.remove(0, extra);
+            endRemoveRows();
+        }
+
         emit lengthChanged();
         emit modelUpdated();
     }

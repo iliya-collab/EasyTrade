@@ -62,6 +62,48 @@ add_executable(${PROJECT_NAME}
     ${RESOURCE_DIR}/res.qrc
 )
 
+
+
+# ==============================================================================
+# Автосборка плагина QtCipherSqlitePlugin под текущую версию Qt6
+# ==============================================================================
+include(ExternalProject)
+include(ProcessorCount)
+ProcessorCount(NPROC)
+if(NPROC EQUAL 0)
+    set(NPROC 4)
+endif()
+
+find_program(MAKE_PROGRAM NAMES make gmake REQUIRED)
+get_target_property(QMAKE_EXECUTABLE Qt6::qmake IMPORTED_LOCATION)
+
+set(SQLCIPHER_DEST_DIR  "${CMAKE_RUNTIME_OUTPUT_DIRECTORY}/sqldrivers")
+set(SQLCIPHER_PLUGIN    "${SQLCIPHER_DEST_DIR}/libsqlitecipher.so")
+
+ExternalProject_Add(sqlitecipher_plugin
+    GIT_REPOSITORY https://github.com/mxrcode/QtCipherSqlitePlugin
+    GIT_TAG        main
+    UPDATE_DISCONNECTED ON
+
+    CONFIGURE_COMMAND ${QMAKE_EXECUTABLE} CONFIG+=release <SOURCE_DIR>/sqlitecipher.pro
+    BUILD_COMMAND     ${MAKE_PROGRAM} -j${NPROC}
+
+    # «Установка» = копирование в bin/sqldrivers рядом с exe
+    INSTALL_COMMAND
+        ${CMAKE_COMMAND} -E make_directory "${SQLCIPHER_DEST_DIR}"
+        COMMAND ${CMAKE_COMMAND} -E copy "<BINARY_DIR>/libsqlitecipher.so" "${SQLCIPHER_DEST_DIR}/"
+
+    BUILD_BYPRODUCTS "${SQLCIPHER_PLUGIN}"
+)
+
+add_dependencies(${PROJECT_NAME} sqlitecipher_plugin)
+
+# Установка вместе с приложением (cmake --install .)
+install(TARGETS ${PROJECT_NAME} RUNTIME DESTINATION bin)
+install(FILES "${SQLCIPHER_PLUGIN}" DESTINATION bin/sqldrivers)
+
+
+
 # Регистрирует C++ классы (с QML_ELEMENT / QML_VALUE_TYPE) в системе QML.
 qt_add_qml_module(EasyTradeCore
     URI Application.Core
@@ -114,6 +156,7 @@ qt_add_qml_module(${PROJECT_NAME}
         res/Views/OrderCreateDialog.qml
         res/Views/AmendOrderDialog.qml
         res/Views/ExportDialog.qml
+        res/Views/IndicatorWindow.qml
 )
 
 # Подключаем внешние UI-поддиректории

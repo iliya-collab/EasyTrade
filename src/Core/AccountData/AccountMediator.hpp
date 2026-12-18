@@ -1,4 +1,5 @@
 #pragma once
+#include "AccountDataInfo.hpp"
 #include "SingleMediator.hpp"
 #include "Repository/AccountDataRepository.hpp"
 #include "Service/IPrivateService.hpp"
@@ -16,7 +17,6 @@ private:
     Service::IPrivateService* m_privateService{};
     Streamer::IPrivateStreamer* m_privateStreamer{};
     Repository::AccountDataRepository* m_accountDataRep{};
-    bool m_testnet{};
 
 public:
 
@@ -40,7 +40,7 @@ public:
     void requestTradeHistory(const Tools::TradeHistoryRequest& request);
     void requestFeeRates(const Tools::FeeRateRequest& request);
 
-    void init(const Api& api, bool isTestnet);
+    void init();
 
 protected:
 

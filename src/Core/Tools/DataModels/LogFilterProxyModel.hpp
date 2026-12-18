@@ -8,27 +8,36 @@ class LogFilterProxyModel : public QSortFilterProxyModel {
     Q_OBJECT
     QML_ELEMENT
 
-    Q_PROPERTY(QString logLevel READ getLogLevel WRITE setLogLevel NOTIFY logLevelChanged FINAL)
+    Q_PROPERTY(QString level READ getLevel WRITE setLevel NOTIFY levelChanged FINAL)
+    Q_PROPERTY(QString category READ getCategory WRITE setCategory NOTIFY categoryChanged FINAL)
 
 public:
 
     explicit LogFilterProxyModel(QObject* parent = nullptr);
 
-    QString getLogLevel() const { return m_logLevel; }
-    void setLogLevel(const QString &text);
+    QString getLevel() const;
+    QString getCategory() const;
+
+    void setLevel(const QString &text);
+    void setCategory(const QString &text);
+
+    Q_INVOKABLE QString levelAt(int row) const;
+    Q_INVOKABLE QString categoryAt(int row) const;
 
     Q_INVOKABLE QString lineAt(int row) const;
-    Q_INVOKABLE QString levelAt(int row) const;
+    Q_INVOKABLE QString copyAll() const;
 
 signals:
-    void logLevelChanged();
+    void levelChanged();
+    void categoryChanged();
 
 protected:
     bool filterAcceptsRow(int sourceRow, const QModelIndex &sourceParent) const override;
 
 private:
 
-    QString m_logLevel = "";
+    QString m_level = "";
+    QString m_category = "";
 };
 
 }

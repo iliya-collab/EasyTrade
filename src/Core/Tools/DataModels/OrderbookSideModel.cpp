@@ -20,15 +20,14 @@ OrderbookSideModel::OrderbookSideModel(QObject *parent)
 OrderbookSideModel::OrderbookSideModel(Side side, QObject *parent)
     : QAbstractListModel(parent), m_side(side) {}
 
-int OrderbookSideModel::rowCount(const QModelIndex &parent) const {
-    if (parent.isValid())
-        return 0;
-    return m_orderbook.size();
+int OrderbookSideModel::rowCount(const QModelIndex &parent) const
+{
+    return parent.isValid() ? 0 : visibleCount();
 }
 
 QVariant OrderbookSideModel::data(const QModelIndex &index, int role) const
 {
-    if (!index.isValid() || index.row() >= m_orderbook.size())
+    if (!index.isValid() || index.row() >= visibleCount())
         return QVariant();
 
     const auto &level = m_orderbook.at(index.row());
@@ -97,7 +96,7 @@ void OrderbookSideModel::snapshot(const QMap<QString, QString> &data)
 
     beginResetModel();
     m_orderbook = std::move(levels);
-    recalcCumulative(0);
+    recalcCumulative(m_orderbook, 0);
     endResetModel();
 
     updateStats();
@@ -105,6 +104,7 @@ void OrderbookSideModel::snapshot(const QMap<QString, QString> &data)
 
 void OrderbookSideModel::deltaUpdate(const QMap<QString, QString>& data)
 {
+    BookLevels next = m_orderbook;
     int minChanged = std::numeric_limits<int>::max();
 
     for (auto it = data.constBegin(); it != data.constEnd(); ++it)
@@ -112,51 +112,87 @@ void OrderbookSideModel::deltaUpdate(const QMap<QString, QString>& data)
         const double price  = it.key().toDouble();
         const double volume = it.value().toDouble();
 
-        const int pos = findBookLevel(price);
-        const bool exists = pos < m_orderbook.size() && m_orderbook[pos].price == price;
+        const int pos = findBookLevel(next, price);
+        const bool exists = pos < next.size() && next[pos].price == price;
 
-        // уровень удалён
         if (exists && isVolumeLiquidation(volume))
         {
-            beginRemoveRows({}, pos, pos);
-            m_orderbook.removeAt(pos);
-            endRemoveRows();
+            next.removeAt(pos);
             minChanged = std::min(minChanged, pos);
         }
-        // объём изменился
         else if (exists)
         {
-            auto& l = m_orderbook[pos];
+            auto& l = next[pos];
             if (l.volume == volume)
                 continue;
             l.volume   = volume;
             l.turnover = price * volume;
-            emit dataChanged(index(pos), index(pos), kRawRoles);
             minChanged = std::min(minChanged, pos);
         }
-        // новый уровень
         else if (volume > 0)
         {
             BookLevel l;
-            l.price    = price;
-            l.volume   = volume;
-            l.turnover = price * volume;
-            beginInsertRows({}, pos, pos);
-            m_orderbook.insert(pos, l);
-            endInsertRows();
+            l.price = price; l.volume = volume; l.turnover = price * volume;
+            next.insert(pos, l);
             minChanged = std::min(minChanged, pos);
         }
     }
 
-    // ничего не изменилось
     if (minChanged == std::numeric_limits<int>::max())
         return;
 
-    if (minChanged < m_orderbook.size())
+    recalcCumulative(next, minChanged);
+
+    const int oldN = visibleCount();
+    const int newN = qMin(int(next.size()), m_maxDepth);
+
+    if (newN > oldN)
     {
-        recalcCumulative(minChanged);
-        emit dataChanged(index(minChanged), index(m_orderbook.size() - 1), kCumRoles);
+        beginInsertRows({}, oldN, newN - 1);
+        m_orderbook = std::move(next);
+        endInsertRows();
     }
+    else if (newN < oldN)
+    {
+        beginRemoveRows({}, newN, oldN - 1);
+        m_orderbook = std::move(next);
+        endRemoveRows();
+    }
+    else
+    {
+        m_orderbook = std::move(next);
+    }
+
+    const int last = qMin(oldN, newN) - 1;
+    if (minChanged <= last)
+        emit dataChanged(index(minChanged), index(last));
+
+    updateStats();
+}
+
+void OrderbookSideModel::setMaxDepth(int depth)
+{
+    depth = qMax(1, depth);
+    if (m_maxDepth == depth)
+        return;
+
+    const int oldN = visibleCount();
+    const int newN = qMin(int(m_orderbook.size()), depth);
+
+    if (newN < oldN)
+    {
+        beginRemoveRows({}, newN, oldN - 1);
+        m_maxDepth = depth;
+        endRemoveRows();
+    }
+    else if (newN > oldN)
+    {
+        beginInsertRows({}, oldN, newN - 1);
+        m_maxDepth = depth;
+        endInsertRows();
+    }
+    else
+        m_maxDepth = depth;
 
     updateStats();
 }
@@ -165,7 +201,7 @@ QVariantMap OrderbookSideModel::get(int index) const
 {
     QVariantMap res;
 
-    if (index < 0 || index >= m_orderbook.size())
+    if (index < 0 || index >= visibleCount())
         return res;
 
     auto item = m_orderbook[index];
@@ -190,24 +226,36 @@ bool OrderbookSideModel::isVolumeLiquidation(double v) const
     return qFuzzyIsNull(v) && v <= 0;
 }
 
-int OrderbookSideModel::findBookLevel(double p) const
+int OrderbookSideModel::visibleCount() const
 {
-    auto it = std::lower_bound(m_orderbook.cbegin(), m_orderbook.cend(), p,
-                               [this](const BookLevel& lvl, double price) { return before(lvl.price, price); });
-    return (it - m_orderbook.cbegin());
+    return qMin(static_cast<int>(m_orderbook.size()),
+                m_maxDepth);
 }
 
-void OrderbookSideModel::recalcCumulative(int from)
+int OrderbookSideModel::findBookLevel(const BookLevels& book, double p) const
 {
+    auto it = std::lower_bound(book.cbegin(), book.cend(), p,
+        [this](const BookLevel& lvl, double price) {
+            return before(lvl.price, price);
+        });
+
+    return static_cast<int>(it - book.cbegin());
+}
+
+void OrderbookSideModel::recalcCumulative(BookLevels& book, int from)
+{
+    from = qMin(from, book.size());
     double tv = 0, tt = 0;
+
     if (from > 0)
     {
-        tv = m_orderbook[from - 1].totalVolume;
-        tt = m_orderbook[from - 1].totalTurnover;
+        tv = book[from - 1].totalVolume;
+        tt = book[from - 1].totalTurnover;
     }
-    for (int i = from; i < m_orderbook.size(); i++)
+
+    for (int i = from; i < book.size(); i++)
     {
-        auto& l = m_orderbook[i];
+        auto& l = book[i];
         tv += l.volume;
         tt += l.turnover;
 
@@ -219,13 +267,13 @@ void OrderbookSideModel::recalcCumulative(int from)
 
 void OrderbookSideModel::updateStats()
 {
+    const int n = visibleCount();
     double maxVol = 0;
-    for (const auto& l : std::as_const(m_orderbook))
-        maxVol = std::max(maxVol, l.volume);
+    for (int i = 0; i < n; ++i)
+        maxVol = std::max(maxVol, m_orderbook[i].volume);
 
-    const double tv = m_orderbook.isEmpty() ? 0.0 : m_orderbook.last().totalVolume;
-    const double tt = m_orderbook.isEmpty() ? 0.0 : m_orderbook.last().totalTurnover;
-    const int    n  = m_orderbook.size();
+    const double tv = n ? m_orderbook[n - 1].totalVolume   : 0.0;
+    const double tt = n ? m_orderbook[n - 1].totalTurnover : 0.0;
 
     if (m_count != n)
     {

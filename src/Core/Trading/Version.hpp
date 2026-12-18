@@ -1,0 +1,6 @@
+#ifndef API_VERSION_HPP
+#define API_VERSION_HPP
+
+#define API_VERSION_LUA_SCRIPTS 1
+
+#endif // API_VERSION_HPP

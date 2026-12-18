@@ -16,7 +16,7 @@ struct FeeRateRequest
 struct InstrumentsInfoRequest
 {
     EnumHelpers::MarketType m_category = EnumHelpers::MarketType::Unknown;
-    std::optional<int> m_limit = 500;
+    std::optional<int> m_limit;
     std::optional<QString> m_cursor;
 };
 
@@ -28,7 +28,7 @@ struct KlinesRequest
     EnumHelpers::Interval m_interval = EnumHelpers::Interval::Unknown;
     std::optional<qint64> m_start;
     std::optional<qint64> m_end;
-    std::optional<int> m_limit = 200;
+    std::optional<int> m_limit;
 };
 
 // ==========================================================================================

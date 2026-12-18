@@ -29,7 +29,7 @@ QString BaseMarketDataStreamer::createStream(const QString& symbol, PublicStream
         return createKlineStream(symbol, klineInterval(stream));
 
     if (isOrderbookStream(stream))
-        return createOrderbookStream(symbol, orderbookDepth(stream));
+        return createOrderbookStream(symbol, publicStreamToOrderbookDepth(stream));
 
     switch (stream)
     {

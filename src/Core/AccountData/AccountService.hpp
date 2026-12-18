@@ -28,7 +28,6 @@ public:
     Q_INVOKABLE void run();
     Q_INVOKABLE void restart();
     Q_INVOKABLE void shutdown();
-    Q_INVOKABLE void init(const Api& api, bool isTestnet);
     Q_INVOKABLE void subscribe();
 
     Q_INVOKABLE void requestWalletBalance();

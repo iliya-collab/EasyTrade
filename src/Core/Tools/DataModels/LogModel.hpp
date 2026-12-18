@@ -35,6 +35,8 @@ public:
     int count() const { return m_count; }
 
     Q_INVOKABLE void clear();
+    Q_INVOKABLE QString copyAll() const;
+    Q_INVOKABLE QString lineAt(int row) const;
 
 signals:
 

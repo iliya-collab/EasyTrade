@@ -3,8 +3,7 @@
 #include <string>
 #include <vector>
 #include <expected>
-
-#define API_VERSION_LUA_SCRIPTS 1
+#include "Trading/Version.hpp"
 
 namespace Core::Trading
 {

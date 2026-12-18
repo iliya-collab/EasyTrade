@@ -16,6 +16,8 @@
 #include "Types/ExecutionInfo.hpp"
 #include "Types/PositionInfo.hpp"
 
+#include "Types/IndicatorInfo.hpp"
+
 using namespace Core::Tools;
 using namespace Core::Tools::Types;
 using Eh = EnumHelpers;
@@ -33,5 +35,6 @@ Q_DECLARE_METATYPE(Core::Tools::Types::WalletInfo)
 Q_DECLARE_METATYPE(Core::Tools::Types::OrderInfo)
 Q_DECLARE_METATYPE(Core::Tools::Types::ExecutionInfo)
 Q_DECLARE_METATYPE(Core::Tools::Types::PositionInfo)
+Q_DECLARE_METATYPE(Core::Tools::Types::IndicatorInfo)
 
 #endif

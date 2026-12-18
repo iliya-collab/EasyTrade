@@ -5,8 +5,8 @@ namespace Core {
 
     MarketDataState::MarketDataState(QObject *parent) : QObject(parent)
     {
-        m_availableInsts = std::make_shared<InstrumentModel>(this);
-        m_openedInsts = std::make_shared<InstrumentModel>(this);
+        m_availableInstruments = std::make_shared<InstrumentModel>(this);
+        m_openedInstruments = std::make_shared<InstrumentModel>(this);
 
         m_empty = new InstrumentData(InstrumentInfo{}, this);
         QQmlEngine::setObjectOwnership(m_empty, QQmlEngine::CppOwnership);
@@ -42,7 +42,7 @@ namespace Core {
         if (m_current == d)
         {
             resetCurrent();
-            emit currentChanged();
+            emit currentChanged(m_current->getInfo());
         }
 
         d->deleteLater();
@@ -53,7 +53,7 @@ namespace Core {
         if (m_current == d)
             return;
         m_current = d;
-        emit currentChanged();
+        emit currentChanged(m_current->getInfo());
     }
 
     void MarketDataState::resetCurrent()
@@ -117,11 +117,11 @@ namespace Core {
         m_openedKeys.insert(key);
 
         ensure(info);
-        m_openedInsts->addInstrument(info);
-        m_availableInsts->removeInstrument(info);
+        m_openedInstruments->addInstrument(info);
+        //m_availableInsts->removeInstrument(info);
 
-        emit availableInstsChanged();
-        emit openedInstsChanged();
+        emit instrumentOpened(info);
+        emit openedInstrumentsChanged();
     }
 
     void MarketDataState::closeInstrument(const InstrumentInfo &info)
@@ -131,11 +131,11 @@ namespace Core {
             return;
 
         remove(key);
-        m_openedInsts->removeInstrument(info);
-        m_availableInsts->addInstrument(info);
+        m_openedInstruments->removeInstrument(info);
+        //m_availableInsts->addInstrument(info);
 
-        emit availableInstsChanged();
-        emit openedInstsChanged();
+        emit instrumentClosed(info);
+        emit openedInstrumentsChanged();
     }
 
     bool MarketDataState::isOpened(const InstrumentInfo& info) const
@@ -157,8 +157,9 @@ namespace Core {
 
     void MarketDataState::uploadInstruments(const Instruments& instruments)
     {
-        m_availableInsts->upsertInstruments(instruments);
-        emit availableInstsChanged();
+        m_availableInstruments->upsertInstruments(instruments);
+        emit availableInstrumentsChanged();
+        emit instrumentsLoaded(instruments);
     }
 
     void MarketDataState::updatePingMs(const QString& id, qint64 pingMs)
@@ -167,13 +168,24 @@ namespace Core {
         emit pingMsChanged();
     }
 
-    qint64 MarketDataState::getPingMs() const { return m_pingMs; }
-
-    InstrumentModel *MarketDataState::getAvailableInsts() const { return m_availableInsts.get(); }
-
-    InstrumentModel *MarketDataState::getOpenedInsts() const
+    QStringList MarketDataState::openedKeysList() const
     {
-        return m_openedInsts.get();
+        return m_openedKeys.values();
+    }
+
+    qint64 MarketDataState::getPingMs() const
+    {
+        return m_pingMs;
+    }
+
+    InstrumentModel *MarketDataState::getAvailableInstruments() const
+    {
+        return m_availableInstruments.get();
+    }
+
+    InstrumentModel *MarketDataState::getOpenedInstruments() const
+    {
+        return m_openedInstruments.get();
     }
 
 }

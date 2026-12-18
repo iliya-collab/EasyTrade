@@ -1,4 +1,5 @@
-#pragma once
+#ifndef MARKETDATAMEDIATOR_HPP
+#define MARKETDATAMEDIATOR_HPP
 #include "MultiMediator.hpp"
 #include "Core/ConnectionsPool.hpp"
 #include "Service/IMarketDataService.hpp"
@@ -28,9 +29,9 @@ public:
     PublicTrades readPublicTradesFromRepository(const Tools::StdExport& std);
 
     void loadInstruments(EnumHelpers::MarketType type);
-    void loadKlines(const Tools::KlinesRequest& req);
+    void loadKlines(Tools::KlinesRequest req);
 
-    void init(bool isTestnet);
+    void init();
 
     ConnectionsPool& pool() override;
     const ConnectionsPool& cpool() const override;
@@ -56,3 +57,5 @@ private slots:
 };
 
 }
+
+#endif

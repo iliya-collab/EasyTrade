@@ -14,6 +14,22 @@ inline bool isBuy(Eh::OrderSide s) { return s == Eh::OrderSide::Buy; }
 //            || s == Eh::OrderStatus::Rejected;
 // }
 
+inline Bar toBar(const KlineInfo& info)
+{
+    Bar bar;
+
+    bar.time   = info.m_start;
+    bar.closed = info.m_confirm;
+    bar.tf     = Eh::intervalToString(info.m_interval).toStdString();
+    bar.open   = info.m_open.toDouble();
+    bar.close  = info.m_close.toDouble();
+    bar.high   = info.m_high.toDouble();
+    bar.low    = info.m_low.toDouble();
+    bar.volume = info.m_volume.toDouble();
+
+    return bar;
+}
+
 inline InstrumentState toInstrumentState(const InstrumentInfo& info, const FeeRatesInfo& r)
 {
     InstrumentState instState;

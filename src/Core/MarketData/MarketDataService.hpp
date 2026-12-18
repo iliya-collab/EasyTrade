@@ -3,7 +3,8 @@
 #include "MarketDataState.hpp"
 #include "Core/BaseService.hpp"
 
-namespace Core {
+namespace Core
+{
 
 class MarketDataService : public BaseService {
     Q_OBJECT
@@ -12,6 +13,9 @@ private:
 
     MarketDataState* m_state;
     QPointer<MarketDataMediator> m_mediator;
+    QSet<QString> m_pendingIds;
+    QSet<int>     m_loadedMarkets;
+    bool          m_configRead = false;
 
 public:
 
@@ -20,7 +24,6 @@ public:
     Q_INVOKABLE void run();
     Q_INVOKABLE void restart();
     Q_INVOKABLE void shutdown();
-    Q_INVOKABLE void init(bool isTestnet);
 
     Q_INVOKABLE void openInstrument(const InstrumentInfo& inst);                // ensure + subscribe
     Q_INVOKABLE void closeInstrument(const InstrumentInfo& inst);               // unsubscribe + remove
@@ -45,6 +48,8 @@ private slots:
     void onStreamerStopped(const QString& id);
     void onErrorOccurred(const QString& error);
 
+    // Открывает те инструменты, которые были указаны в конфиге
+    void onInstrumentsLoaded(const Instruments& loaded);
 
 };
 

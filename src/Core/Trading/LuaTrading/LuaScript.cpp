@@ -2,7 +2,6 @@
 #include <QByteArray>
 #include <QCryptographicHash>
 #include "LuaScriptTypes.hpp"
-#include "Sandbox/LuaSandbox.hpp"
 
 std::string Core::Trading::hashScript(const std::string& code)
 {
@@ -17,7 +16,7 @@ Core::Trading::readScriptMeta(const ScriptSource& src)
     {
         sol::state lua;
 
-        LuaSandbox sandbox;
+        /*LuaSandbox sandbox;
         sandbox.openSandbox(lua);
         sandbox.armLimit(lua);
 
@@ -27,7 +26,7 @@ Core::Trading::readScriptMeta(const ScriptSource& src)
         if (!res.valid())
             return std::unexpected(sol::error(res).what());
 
-        return sandbox.parseMeta(lua, src.id);
+        return sandbox.parseMeta(lua, src.id);*/
 
     }
     catch (const std::exception& e)

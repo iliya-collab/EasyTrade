@@ -1,4 +1,5 @@
 #include "MarketDataService.hpp"
+#include "MarketDataInfoInstance.hpp"
 #include "ThreadsPool.hpp"
 #include "Tools/RequestBuilders.hpp"
 #include "Tools/ExportBuilders.hpp"
@@ -57,6 +58,10 @@ MarketDataService::MarketDataService(MarketDataState* state,
 
     connect(mediator, &MarketDataMediator::errorOccurred,
             this, &MarketDataService::onErrorOccurred);
+
+    connect(state, &MarketDataState::instrumentsLoaded,
+            this, &MarketDataService::onInstrumentsLoaded);
+
 }
 
 void MarketDataService::run()
@@ -83,11 +88,6 @@ void MarketDataService::shutdown()
 
 }
 
-void MarketDataService::init(bool isTestnet)
-{
-    ThreadsPool::instance().runTask(m_mediator, [m = m_mediator, isTestnet]() { m->init(isTestnet); });
-}
-
 void MarketDataService::openInstrument(const InstrumentInfo &inst)
 {
     if (m_state->isOpened(inst))
@@ -97,8 +97,10 @@ void MarketDataService::openInstrument(const InstrumentInfo &inst)
     }
 
     m_state->openInstrument(inst);
+
     ThreadsPool::instance().runTask(m_mediator, [m = m_mediator, inst] {
         m->subscribe(inst.m_category, inst.m_symbol); });
+
     emit messageReceived(QLatin1String("Instrument %1 was opened").arg(inst.id()));
 }
 
@@ -110,24 +112,33 @@ void MarketDataService::closeInstrument(const InstrumentInfo& inst)
         return;
     }
 
+    auto* opened = m_state->getOpenedInstruments();
+    const bool wasCurrent = m_state->current()->getInfo().id() == inst.id();
+    const int row = opened->indexOf(inst.id());
+
     m_state->closeInstrument(inst);
     ThreadsPool::instance().runTask(m_mediator, [m = m_mediator, inst] {
         m->unsubscribe(inst.m_category, inst.m_symbol); });
+
+    if (wasCurrent && opened->rowCount() > 0)
+        m_state->setCurrent(opened->at(qMin(row, opened->rowCount() - 1)));
+
     emit messageReceived(QLatin1String("Instrument %1 was closed").arg(inst.id()));
 }
 
 void MarketDataService::selectCurrentInstrument(const InstrumentInfo &inst)
 {
-    if (!m_state->instrument(inst))
+    if (!m_state->isOpened(inst))
         openInstrument(inst);
 
     m_state->setCurrent(inst);
 }
 
 void MarketDataService::loadInstruments(EnumHelpers::MarketType type)
-{
+{   
     ThreadsPool::instance().runTask(m_mediator, [m = m_mediator, type]() {
-        m->loadInstruments(type); });
+        m->loadInstruments(type);
+    });
 }
 
 void MarketDataService::loadKlines(const QVariantMap& params)
@@ -211,17 +222,77 @@ void MarketDataService::onStreamerStarted(const QString& id)
 {
     emit messageReceived(QLatin1String("Streamer (id : %1) started").arg(id));
     emit streamerStarted(id);
+
+    for (const auto& inst : m_state->collectOpened())
+    {
+        if (Eh::marketTypeToApiString(inst.m_category) == id)
+            ThreadsPool::instance().runTask(m_mediator, [m = m_mediator, inst] {
+                m->subscribe(inst.m_category, inst.m_symbol);
+            });
+    }
 }
 
 void MarketDataService::onStreamerStopped(const QString& id)
 {
     emit messageReceived(QLatin1String("Streamer (id : %1) stopped").arg(id));
     emit streamerStopped(id);
+
+    for (const auto& inst : m_state->collectOpened())
+    {
+        if (Eh::marketTypeToApiString(inst.m_category) == id)
+            ThreadsPool::instance().runTask(m_mediator, [m = m_mediator, inst] {
+                m->unsubscribe(inst.m_category, inst.m_symbol);
+            });
+    }
 }
 
 void MarketDataService::onErrorOccurred(const QString &error)
 {
     emit errorOccurred(error);
+}
+
+void MarketDataService::onInstrumentsLoaded(const Instruments& loaded)
+{
+    if (loaded.isEmpty())
+        return;
+
+    const auto cfg = MarketDataInfoInstance::instance().get();
+
+    if (!m_configRead)
+    {
+        m_configRead = true;
+        m_pendingIds = QSet<QString>(cfg.instruments.begin(), cfg.instruments.end());
+        if (cfg.ensureCurrentInstrument && !cfg.currentInstrument.isEmpty())
+            m_pendingIds.insert(cfg.currentInstrument);
+    }
+
+    m_loadedMarkets.insert(int(loaded.first().m_category));
+
+    auto* available = m_state->getAvailableInstruments();
+
+    const auto pending = m_pendingIds;
+    for (const QString& id : pending)
+    {
+        if (!available->contains(id))
+            continue;
+
+        const auto inst = available->getInstrument(id);
+
+        if (id == cfg.currentInstrument)
+            selectCurrentInstrument(inst);
+        else
+            openInstrument(inst);
+
+        m_pendingIds.remove(id);
+    }
+
+    if (m_loadedMarkets.size() >= 2 && !cfg.ignoreUnknownInstruments)
+    {
+        for (const QString& id : std::as_const(m_pendingIds))
+            marketWarn() << "Unknown instrument" << id;
+        m_pendingIds.clear();
+    }
+
 }
 
 }

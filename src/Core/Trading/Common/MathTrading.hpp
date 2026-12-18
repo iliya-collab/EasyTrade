@@ -10,6 +10,8 @@ namespace Core::Trading::Math
 
 constexpr double kEps = 1e-12;
 
+constexpr double kNaN = std::numeric_limits<double>::quiet_NaN();
+
 inline double roundDownToStep(double v, double step)
 {
     if (step <= 0)

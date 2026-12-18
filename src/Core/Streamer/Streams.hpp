@@ -7,6 +7,8 @@ namespace Core::Streamer
 // Публичные потоки
 enum class PublicStreams
 {
+    None,
+
     // Тикер
     Ticker,
 
@@ -15,10 +17,6 @@ enum class PublicStreams
     Orderbook50,
     Orderbook200,
     Orderbook1000,
-
-    // Стаканы только для опционов
-    Orderbook25,
-    Orderbook100,
 
     // Свечи - по одному значению на интервал
     Kline1m,
@@ -63,24 +61,47 @@ inline Core::Tools::Types::EnumHelpers::Interval klineInterval(PublicStreams s)
 
 inline bool isKlineStream(PublicStreams s) { return klineInterval(s) != Core::Tools::Types::EnumHelpers::Interval::Unknown; }
 
-inline int orderbookDepth(PublicStreams s)
+inline int publicStreamToOrderbookDepth(PublicStreams s)
 {
     switch (s)
     {
     case PublicStreams::Orderbook1:    return 1;
-    case PublicStreams::Orderbook25:   return 25;
     case PublicStreams::Orderbook50:   return 50;
-    case PublicStreams::Orderbook100:  return 100;
     case PublicStreams::Orderbook200:  return 200;
     case PublicStreams::Orderbook1000: return 1000;
     default:                           return 0;
     }
 }
-inline bool isOrderbookStream(PublicStreams s) { return orderbookDepth(s) > 0; }
+
+inline PublicStreams orderbookDepthToPublicStream(int depth)
+{
+    switch (depth)
+    {
+    case 1:     return PublicStreams::Orderbook1;
+    case 50:    return PublicStreams::Orderbook50;
+    case 200:   return PublicStreams::Orderbook200;
+    case 1000:  return PublicStreams::Orderbook1000;
+    default:    return PublicStreams::None;
+    }
+}
+
+inline bool isOrderbookStream(PublicStreams s) { return publicStreamToOrderbookDepth(s) > 0; }
+
+inline PublicStreams nearestOrderbookDepth(int requiredDepth)
+{
+    static constexpr std::array kLevels{1, 50, 200, 1000};
+
+    for (auto lvl : kLevels)
+        if (lvl >= requiredDepth)
+            return orderbookDepthToPublicStream(lvl);
+
+    return PublicStreams::None;
+}
 
 // Приватные потокм
 enum class PrivateStreams
 {
+    None,
     Wallet,             // Баланс кошелек
     Order,              // Отслеживание ордеров
     Position,           // Контроль позиции

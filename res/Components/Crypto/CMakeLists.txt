@@ -22,4 +22,5 @@ qt_add_qml_module(CryptoComponents
         WalletInfoWidget.qml
         ListInsts.qml
         TradingWidget.qml
+        InstrumentTabBar.qml
 )

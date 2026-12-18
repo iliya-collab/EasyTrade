@@ -27,10 +27,30 @@ bool KlineStore::lastKline(const QString& timeframe, KlineInfo& out) const
     return true;
 }
 
+void KlineStore::setMaxKlinesPerTf(int n)
+{
+    m_maxKlinesPerTf = qMax(1, n);
+
+    for (auto it = m_klineSeries.begin(); it != m_klineSeries.end(); ++it)
+    {
+        if (it->size() > m_maxKlinesPerTf)
+        {
+            clip(it.value());
+            emit seriesReset(it.key());
+        }
+    }
+}
+
 bool KlineStore::hasTimeframe(const QString& timeframe) const
 {
     auto it = m_klineSeries.constFind(timeframe);
     return it != m_klineSeries.constEnd();
+}
+
+void KlineStore::clip(QMap<qint64, KlineInfo> &bucket)
+{
+    while (bucket.size() > m_maxKlinesPerTf)
+        bucket.erase(bucket.begin());
 }
 
 void KlineStore::updateKline(const KlineInfo& kline)
@@ -47,6 +67,8 @@ void KlineStore::updateKline(const KlineInfo& kline)
 
     it.value().m_open       = kline.m_open;
     it.value().m_close      = kline.m_close;
+    it.value().m_high       = kline.m_high;
+    it.value().m_low        = kline.m_low;
     it.value().m_volume     = kline.m_volume;
     it.value().m_turnover   = kline.m_turnover;
     it.value().m_confirm    = kline.m_confirm;
@@ -66,6 +88,11 @@ void KlineStore::addKline(const KlineInfo& kline)
     }
 
     bucket.insert(kline.m_start, kline);
+    clip(bucket);
+
+    if (!bucket.contains(kline.m_start))
+        return;
+
     emit klineAppended(tf);
 }
 
@@ -80,6 +107,7 @@ void KlineStore::addHistoricalKlines(const Klines& klines)
     for (const auto& kline : klines)
         bucket.insert(kline.m_start, kline);
 
+    clip(bucket);
     emit seriesReset(tf);
 }
 

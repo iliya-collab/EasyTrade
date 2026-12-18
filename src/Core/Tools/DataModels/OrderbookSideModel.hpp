@@ -44,6 +44,8 @@ namespace Core::Tools {
         void snapshot(const QMap<QString, QString>& data);
         void deltaUpdate(const QMap<QString, QString>& data);
 
+        void setMaxDepth(int depth);
+
         Q_INVOKABLE void clear();
         Q_INVOKABLE QVariantMap get(int index) const;
 
@@ -83,16 +85,19 @@ namespace Core::Tools {
 
         bool before(double a, double b) const;
         bool isVolumeLiquidation(double v) const;
-        int findBookLevel(double p) const;
-        void recalcCumulative(int from);
+
+        int visibleCount() const;
+        int findBookLevel(const BookLevels& book, double p) const;
+        void recalcCumulative(BookLevels& book, int from);
         void updateStats();
 
-        int m_count = 0;
-        double m_maxVolume = 0;
-        double m_totalVolume = 0;
-        double m_totalTurnover = 0;
+        int m_maxDepth{20};
+        int m_count{0};
+        double m_maxVolume{0};
+        double m_totalVolume{0};
+        double m_totalTurnover{0};
         Side m_side;
-        BookLevels m_orderbook;
+        BookLevels m_orderbook{};
 
     };
 

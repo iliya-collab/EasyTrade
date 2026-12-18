@@ -1,7 +1,7 @@
 #include "AccountMediator.hpp"
+#include "AccountDataInfoInstance.hpp"
 #include "Markets/Bybit/BybitPrivateService.hpp"
 #include "Markets/Bybit/BybitPrivateStreamer.hpp"
-#include "Tools/Logging.hpp"
 
 namespace Core {
 
@@ -155,12 +155,12 @@ void AccountMediator::requestFeeRates(const Tools::FeeRateRequest &request)
     m_privateService->requestFeeRates(request);
 }
 
-void AccountMediator::init(const Api &api, bool isTestnet)
+void AccountMediator::init()
 {
-    m_privateService->init(api, isTestnet);
-    m_privateStreamer->init(api, isTestnet);
-    m_testnet = isTestnet;
-    emit apiReady(api);
+    auto info = AccountDataInfoInstance::instance().get();
+    m_privateService->init(info.api, info.testnet);
+    m_privateStreamer->init(info.api, info.testnet);
+    emit apiReady(info.api);
 }
 
 void AccountMediator::onAccountVerificationReady()
@@ -190,9 +190,13 @@ void AccountMediator::onFeeRatesReady(const FeeRatesInfo &rates)
 void AccountMediator::onInfoAboutApiReady(const ApiInfo &apiInfo)
 {
     emit messageSent("The information about your API ready");
-    try {
-        m_accountDataRep->init(apiInfo.userId, m_testnet);
-    } catch (const std::exception& e) {
+    try
+    {
+        m_accountDataRep->init(apiInfo.userId,
+                               AccountDataInfoInstance::instance().get().testnet);
+    }
+    catch (const std::exception& e)
+    {
         emit errorOccurred(e.what());
         return;
     }

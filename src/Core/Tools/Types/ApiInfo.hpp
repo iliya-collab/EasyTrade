@@ -87,26 +87,26 @@ public:*/
     }
 
     bool operator==(const ApiInfo &other) const noexcept {
-        return readOnly                       == other.readOnly
-               && permissionSpotTrade         == other.permissionSpotTrade
-               && permissionOrderContract     == other.permissionOrderContract
-               && permissionPositionContract  == other.permissionPositionContract
-               && permissionWithdraw          == other.permissionWithdraw
-               && permissionAccountTransfer   == other.permissionAccountTransfer
-               && permissionOptionsTrade      == other.permissionOptionsTrade
-               && permissionExchange          == other.permissionExchange
-               && permissionEarn              == other.permissionEarn
-               && permissionSubTransfer       == other.permissionSubTransfer
-               && isUnifiedAccount            == other.isUnifiedAccount
-               && isMaster                    == other.isMaster
-               && deadlineDay                 == other.deadlineDay
-               && expiredAt                   == other.expiredAt
-               && createdAt                   == other.createdAt
-               && note                        == other.note
-               && vipLevel                    == other.vipLevel
-               && kycLevel                    == other.kycLevel
-               && userId                      == other.userId
-               && ips                         == other.ips;
+        return readOnly                    == other.readOnly &&
+               permissionSpotTrade         == other.permissionSpotTrade &&
+               permissionOrderContract     == other.permissionOrderContract &&
+               permissionPositionContract  == other.permissionPositionContract &&
+               permissionWithdraw          == other.permissionWithdraw &&
+               permissionAccountTransfer   == other.permissionAccountTransfer &&
+               permissionOptionsTrade      == other.permissionOptionsTrade &&
+               permissionExchange          == other.permissionExchange &&
+               permissionEarn              == other.permissionEarn &&
+               permissionSubTransfer       == other.permissionSubTransfer &&
+               isUnifiedAccount            == other.isUnifiedAccount &&
+               isMaster                    == other.isMaster &&
+               deadlineDay                 == other.deadlineDay &&
+               expiredAt                   == other.expiredAt &&
+               createdAt                   == other.createdAt &&
+               note                        == other.note &&
+               vipLevel                    == other.vipLevel &&
+               kycLevel                    == other.kycLevel &&
+               userId                      == other.userId &&
+               ips                         == other.ips;
     }
 
 
@@ -133,17 +133,16 @@ public:*/
 
     QString apiKey = "";                  // Api ключ
     QString secretKey = "";               // Секретный Api ключ
-    /*ApiInfo m_info{};
+    //ApiInfo m_info{};
 
     bool operator==(const Api &other) const noexcept {
-        return m_apiKey       == other.m_apiKey
-               && m_secretKey == other.m_secretKey
-               && m_info      == other.m_info;
+        return apiKey    == other.apiKey &&
+               secretKey == other.secretKey;
     }
 
     bool operator!=(const Api &other) const noexcept {
         return !(*this == other);
-    }*/
+    }
 
 };
 }

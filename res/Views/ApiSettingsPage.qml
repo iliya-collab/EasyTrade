@@ -61,7 +61,7 @@ Item {
                         }
 
                         CustomButton {
-                            text: "delete"
+                            text: "✕"
                             enabled: modelData !== ConfigurationManager.activeApi
                             onClicked: {
                                 if (!ConfigurationManager.removeApi(modelData))
@@ -73,21 +73,13 @@ Item {
             }
         }
 
-        RowLayout {
-            Layout.fillWidth: true
-
-            CustomButton {
-                text: "Create..."
-                onClicked: {
-                    apiCreateDialog.open()
-                }
-            }
-
-            CustomButton {
-                text: "Save"
-                onClicked: ConfigurationManager.saveConfig()
+        CustomButton {
+            text: "New"
+            onClicked: {
+                apiCreateDialog.open()
             }
         }
+
     }
 
     Connections {

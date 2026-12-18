@@ -21,6 +21,8 @@ Rectangle {
     property alias listInsts: modelInsts.sourceModel
     property alias symbolFilter: modelInsts.symbolFilter
     property alias categoryFilter: modelInsts.categoryFilter
+    property alias hideOpened: modelInsts.hideOpened
+    property alias openedIds: modelInsts.openedIds
     property string selectedId: ""
 
     readonly property var insts: InstrumentFilterProxyModel {

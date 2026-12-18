@@ -37,6 +37,21 @@ ApplicationWindow {
     }
 
     Loader {
+        id: indicatorWindowLoader
+        active: false
+        source: "Views/IndicatorWindow.qml"
+
+        Connections {
+            target: indicatorWindowLoader.item
+            ignoreUnknownSignals: true
+            function onVisibleChanged() {
+                if (indicatorWindowLoader.item && !indicatorWindowLoader.item.visible)
+                    indicatorWindowLoader.active = false
+            }
+        }
+    }
+
+    Loader {
         id: selecterTradeWindowLoader
         active: false
         source: "Views/InstrumentSelectionWindow.qml"
@@ -162,6 +177,27 @@ ApplicationWindow {
         }
     }
 
+    Dialog {
+        id: startupErrorDialog
+        title: qsTr("Configuration error")
+        modal: true
+        standardButtons: Dialog.Ok
+        anchors.centerIn: parent
+        contentItem: Label {
+            text: ConfigurationManager.startupError
+            wrapMode: Text.Wrap
+        }
+        onAccepted: ConfigurationManager.clearStartupError()
+
+        Connections {
+            target: ConfigurationManager
+            function onStartupErrorChanged() {
+                if (ConfigurationManager.hasStartupError)
+                    startupErrorDialog.open()
+            }
+        }
+    }
+
     WalletPopup {
         id: assetPopup
 
@@ -178,6 +214,11 @@ ApplicationWindow {
         interval: 300
         repeat: false
         onTriggered: assetPopup.close()
+    }
+
+    Component.onCompleted: {
+        if (ConfigurationManager.hasStartupError)
+            startupErrorDialog.open()
     }
 
 // ++++++++++++++++++++++++++++++++++++++++++   UI  ++++++++++++++++++++++++++++++++++++++++++
@@ -211,14 +252,27 @@ ApplicationWindow {
                 ]
             },
             {
-                text: qsTr("User"),
-                clicked: function() { mainStack.showUserScreen() }
-            },
-            {
-                text: qsTr("Trade"),
-                clicked: function() {
-                    mainStack.showTradeScreen()
-                }
+                text: qsTr("Service"),
+                items: [
+                    {
+                        text: qsTr("User"),
+                        clicked: function() {
+                            mainStack.showUserScreen()
+                        }
+                    },
+                    {
+                        text: qsTr("Trade"),
+                        clicked: function() {
+                            mainStack.showTradeScreen()
+                        }
+                    },
+                    {
+                        text: qsTr("Indicators"),
+                        clicked: function() {
+                            indicatorWindowLoader.active = true
+                        }
+                    }
+                ]
             },
             {
                 text: qsTr("Market"),

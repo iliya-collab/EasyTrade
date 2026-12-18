@@ -1,5 +1,6 @@
 #ifndef INSTRUMENTDATA_HPP
 #define INSTRUMENTDATA_HPP
+#include "MarketDataInfo.hpp"
 #include "Tools/DataModels/KlineStore.hpp"
 #include "Tools/DataModels/OrderbookSideModel.hpp"
 #include "Tools/DataModels/PublicTradesModel.hpp"
@@ -31,6 +32,8 @@ public:
     void updateTrades(const PublicTrades&);
     void updateKline(const KlineInfo&);
     void addHistoricalKlines(const Klines& klines);
+
+    void applyLimits(const MarketDataInfo& l);
 
     // Read-методы
     [[nodiscard]] const InstrumentInfo& getInfo() const noexcept { return m_info; }

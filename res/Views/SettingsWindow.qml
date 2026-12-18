@@ -3,136 +3,155 @@ import QtQuick.Window 2.15
 import QtQuick.Controls 2.15
 import QtQuick.Layouts 1.15
 import Theme 1.0
+import Components.Custom 1.0
+import Application.Core 1.0
 
 Window {
     id: root
-    width: 600
-    height: 400
+    width: 1000
+    height: 600
     visible: true
     title: "Settings"
     color: Theme.windowColor
 
-    ListModel {
-        id: settingsModel
-        ListElement { type: "item"; text: "General"; clicked: function() { contentStack.showGeneralSettingsPage() } }
-        ListElement { type: "header"; text: "Account" }
-        ListElement { type: "item"; text: "API"; clicked: function() { contentStack.showAPISettingsPage() } }
-    }
-
-    RowLayout {
+    SplitView {
         id: contentLayout
         anchors.fill: parent
+        anchors.margins: Theme.margins
+        orientation: Qt.Horizontal
+
+        handle: Rectangle {
+            implicitWidth: 6
+            color: SplitHandle.pressed ? Theme.accentColor
+                 : SplitHandle.hovered ? Qt.lighter(Theme.borderColor, 1.5)
+                 : "transparent"
+
+            Rectangle {
+                anchors.centerIn: parent
+                width: 1
+                height: parent.height
+                color: Theme.borderColor
+            }
+        }
+
+        // Панель навигации (слева)
         Rectangle {
-            Layout.preferredWidth: parent.width / 3
-            Layout.fillHeight: true
+            id: navPanel
+            SplitView.fillHeight: true
+            SplitView.preferredWidth: 220
+            SplitView.minimumWidth: contentLayout.width * 0.1
+            SplitView.maximumWidth: contentLayout.width * 0.3
             color: "transparent"
-            border.width: Theme.borderWidth
-            border.color: Theme.borderColor
+
+            ListModel {
+                id: settingsModel
+                ListElement { category: "General";  title: "General";   pageId: "general" }
+                ListElement { category: "Account";  title: "API";       pageId: "api" }
+            }
+
             ListView {
                 id: settingsList
                 anchors.fill: parent
                 anchors.margins: Theme.margins
-                spacing: Theme.spacing
+                spacing: 4
                 model: settingsModel
+                clip: true
+                currentIndex: 0
 
-                delegate: Loader {
-                    readonly property var itemData: model
+                section.property: "category"
+                section.criteria: ViewSection.FullString
+                section.delegate: CustomLabel {
                     width: settingsList.width
+                    text: section
+                    font.bold: true
+                    topPadding: 16
+                    bottomPadding: 6
+                    leftPadding: 12
+                }
 
-                    sourceComponent: {
-                        if (itemData.type === "header")
-                            return headerComponent
-                        else if (itemData.type === "item")
-                            return itemComponent
+                delegate: ItemDelegate {
+                    id: delegateItem
+                    width: settingsList.width
+                    text: model.title
+                    highlighted: ListView.isCurrentItem
+
+                    background: Rectangle {
+                        radius: 6
+                        color: delegateItem.highlighted
+                               ? Theme.selectColor
+                               : (delegateItem.hovered ? Theme.hoverColor : "transparent")
                     }
-                    onLoaded: {
-                        if (!item)
-                            return
-                        if (itemData.type === "header")
-                            item.headerText = itemData.text
-                        else if (itemData.type === "item") {
-                            item.itemText = itemData.text
-                            item.onClickCallback = itemData.clicked
-                        }
+
+                    contentItem: CustomLabel {
+                        text: delegateItem.text
+                        color: delegateItem.highlighted ? Theme.textPrimary : Theme.textColor
+                        font.bold: delegateItem.highlighted
+                        verticalAlignment: Text.AlignVCenter
+                        leftPadding: 8
                     }
-                } // Loader
-            } // settingsList
-        } // Rectangle
 
-        StackView {
-            id: contentStack
-            Layout.fillHeight: true
-            Layout.fillWidth: true
+                    onClicked: {
+                        settingsList.currentIndex = index
+                        navPanel.openPage(model.pageId)
+                    }
+                }
 
-            initialItem: Item {}
-
-            function showAPISettingsPage() {
-                contentStack.replace("ApiSettingsPage.qml", StackView.Immediate)
             }
 
-            function showGeneralSettingsPage() {
-                contentStack.replace("GeneralSettingsPage.qml", StackView.Immediate)
+            function openPage(pageId) {
+                switch (pageId) {
+                case "general":
+                    contentStack.showGeneralSettingsPage()
+                    break
+                case "api":
+                    contentStack.showAPISettingsPage()
+                    break
+                }
             }
-        } // contentStack
-    } // contentLayout
 
+        } // navPanel
 
-// =============================    Шаблоны пунктов меню настройки  =============================
-
-    Component {
-        id: headerComponent
+        // Сдержание страницы настройки (справа)
         Rectangle {
-            property string headerText: ""
-
-            width: parent.width
-            height: txtHeader.paintedHeight
+            id: mainPage
+            SplitView.fillHeight: true
+            SplitView.fillWidth: true
+            SplitView.minimumWidth: contentLayout.width * 0.3
             color: "transparent"
 
-            Text {
-                id: txtHeader
-                text: headerText
-                font.family: Theme.fontFamily
-                font.pixelSize: Theme.fontSizeBody
-                font.bold: true
-                color: Theme.textColor
-                verticalAlignment: Text.AlignVCenter
-            }
-        }
-    }
-
-    Component {
-        id: itemComponent
-        Rectangle {
-            property string itemText: ""
-            property var onClickCallback: null
-
-            width: parent.width
-            height: btnItem.height
-            color: "transparent"
-
-            Button {
-                id: btnItem
-                anchors.verticalCenter: parent.verticalCenter
+            ColumnLayout {
                 anchors.fill: parent
-                anchors.leftMargin: Theme.margins
+                spacing: 0
 
-                contentItem: Text {
-                    text: itemText
-                    font.family: Theme.fontFamily
-                    font.pixelSize: Theme.fontSizeBody
-                    color: Theme.textColor
-                }
+                StackView {
+                    id: contentStack
+                    Layout.fillHeight: true
+                    Layout.fillWidth: true
 
-                background: Rectangle {
-                    color: btnItem.pressed ? Theme.pressColor : ( (btnItem.hovered && btnItem.enabled) ? Theme.hoverColor : "transparent" )
-                }
+                    initialItem: GeneralSettingsPage {}
 
-                onClicked: {
-                    if (onClickCallback)
-                        onClickCallback()
+                    function showAPISettingsPage() {
+                        contentStack.replace("ApiSettingsPage.qml", StackView.Immediate)
+                    }
+
+                    function showGeneralSettingsPage() {
+                        contentStack.replace("GeneralSettingsPage.qml", StackView.Immediate)
+                    }
+
+                } // contentStack
+
+                CustomButton {
+                    text: "Save"
+                    // Прижимаем к правому краю
+                    Layout.alignment: Qt.AlignRight
+                    // Задаем отступы (справа, снизу, сверху)
+                    Layout.margins: Theme.margins
+                    onClicked: ConfigurationManager.saveConfig()
                 }
             }
+
         }
-    }
+
+    } // contentLayout
 
 } // settingsWindow

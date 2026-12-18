@@ -188,6 +188,32 @@ void InstrumentModel::removeInstrument(const InstrumentInfo &inst)
     }
 }
 
-size_t InstrumentModel::size() { return m_instruments.size(); }
+InstrumentInfo InstrumentModel::getInstrument(const QString &id) const
+{
+    if (!contains(id))
+        return {};
+
+    return m_instruments[m_indexById[id]];
+}
+
+bool InstrumentModel::contains(const QString &id) const
+{
+    return m_indexById.contains(id);
+}
+
+size_t InstrumentModel::size() const
+{
+    return m_instruments.size();
+}
+
+InstrumentInfo InstrumentModel::at(int row) const
+{
+    return (row >= 0 && row < m_instruments.size()) ? m_instruments.at(row) : InstrumentInfo{};
+}
+
+int InstrumentModel::indexOf(const QString &id) const
+{
+    return m_indexById.value(id, -1);
+}
 
 }

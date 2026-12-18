@@ -1,6 +1,6 @@
 #include "BaseMediator.hpp"
 
-Core::BaseMediator::BaseMediator(QObject *parent) : QObject(parent) {}
+Core::BaseMediator::BaseMediator(QObject *parent) : BaseMediatorSignals(parent) {}
 
 Core::BaseMediator::~BaseMediator() = default;
 

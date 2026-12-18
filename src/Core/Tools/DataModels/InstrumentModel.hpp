@@ -30,7 +30,12 @@ public:
     void upsertInstruments(const Instruments& instruments);
     void addInstrument(const InstrumentInfo& inst);
     void removeInstrument(const InstrumentInfo& inst);
-    size_t size();
+
+    InstrumentInfo getInstrument(const QString& id) const;
+    bool contains(const QString& id) const;
+    size_t size() const;
+    InstrumentInfo at(int row) const;
+    int indexOf(const QString& id) const;
 
 private:
 

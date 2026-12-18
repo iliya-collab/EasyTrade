@@ -28,6 +28,8 @@ public:
     int seriesSize(const QString& timeframe) const;
     bool lastKline(const QString& timeframe, KlineInfo& out) const;
 
+    void setMaxKlinesPerTf(int n);
+
     Q_INVOKABLE void clear();
     Q_INVOKABLE void clearTimeframe(const QString& timeframe);
     Q_INVOKABLE bool hasTimeframe(const QString& timeframe) const;
@@ -46,7 +48,10 @@ signals:
 private:
 
     static const Klines s_empty;
+    int m_maxKlinesPerTf{0};
     QMap<QString, QMap<qint64, KlineInfo>> m_klineSeries{}; // timeframe -> (open time -> kline)
+
+    void clip(QMap<qint64, KlineInfo>& bucket);
 
 };
 

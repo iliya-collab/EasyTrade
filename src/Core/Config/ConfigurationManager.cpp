@@ -1,62 +1,104 @@
-#include "ConfigurationManager.hpp"
-
 #include <QFile>
 #include <QFileInfo>
 #include <QDir>
 #include <QJsonObject>
 #include <QJsonDocument>
-#include <QEventLoop>
 #include <QStandardPaths>
 #include <QVariantMap>
+#include "SecretStorage.hpp"
+#include "ConfigurationManager.hpp"
 
-#include <qt6keychain/keychain.h>
-
-namespace Core {
-
-// ==================================   QtKeychain helpers  ==================================
-
-bool ConfigurationManager::writeSecret(const QString& key, const QString& value)
+namespace Core
 {
-    QKeychain::WritePasswordJob job(serviceName());
-    job.setAutoDelete(false);
-    job.setKey(key);
-    job.setTextData(value);
 
-    QEventLoop loop;
-    QObject::connect(&job, &QKeychain::Job::finished, &loop, &QEventLoop::quit);
-    job.start();
-    loop.exec();
-
-    return job.error() == QKeychain::NoError;
+void ConfigurationManager::applyDefaults()
+{
+    m_data = {};
+    m_data.account.activeApi = QStringLiteral("default");
+    m_data.account.apis[QStringLiteral("default")] = Api{};
 }
 
-QString ConfigurationManager::readSecret(const QString& key)
+std::expected<EngineParams, QString> ConfigurationManager::readEngineObject(const QJsonObject& root)
 {
-    QKeychain::ReadPasswordJob job(serviceName());
-    job.setAutoDelete(false);
-    job.setKey(key);
+    EngineParams p;
+    const QJsonObject engineObj = root.value(EngineObject).toObject();
 
-    QEventLoop loop;
-    QObject::connect(&job, &QKeychain::Job::finished, &loop, &QEventLoop::quit);
-    job.start();
-    loop.exec();
+    p.autoConnection = engineObj.value("AutoConnection").toBool(p.autoConnection);
+    p.testnet        = engineObj.value("Testnet").toBool(p.testnet);
+    p.enableTrades   = engineObj.value("EnableTrades").toBool(p.enableTrades);
 
-    return job.error() == QKeychain::NoError ? job.textData() : QString{};
+    p.currentInstrument = engineObj.value("CurrentInstrument").toString(p.currentInstrument);
+    p.ignoreUnknownInstruments = engineObj.value("IgnoreUnknownInstruments").toBool(p.ignoreUnknownInstruments);
+    p.ensureCurrentInstrument = engineObj.value("EnsureCurrentInstrument").toBool(p.ensureCurrentInstrument);
+
+    p.instruments.clear();
+    const QJsonArray arr =  engineObj.value("Instruments").toArray();
+    for (auto it = arr.begin(); it != arr.end(); ++it)
+    {
+        if (!it->isString())
+            continue;
+
+        const QString inst = it->toString();
+        p.instruments.insert(inst);
+    }
+
+    return p;
 }
 
-bool ConfigurationManager::deleteSecret(const QString& key)
+std::expected<AccountParams, QString> ConfigurationManager::readAccountObject(const QJsonObject &root)
 {
-    QKeychain::DeletePasswordJob job(serviceName());
-    job.setAutoDelete(false);
-    job.setKey(key);
+    AccountParams p;
+    const QJsonObject accountObj = root.value(AccountObject).toObject();
 
-    QEventLoop loop;
-    QObject::connect(&job, &QKeychain::Job::finished, &loop, &QEventLoop::quit);
-    job.start();
-    loop.exec();
+    if (!accountObj.contains("ActiveAPI"))
+        return std::unexpected("There is no active API in the configuration");
 
-    const auto err = job.error();
-    return err == QKeychain::NoError || err == QKeychain::EntryNotFound;
+    p.activeApi = accountObj.value("ActiveAPI").toString();
+
+    const QJsonObject apisObj = accountObj.value("APIs").toObject();
+    p.apis.clear();
+    for (auto it = apisObj.begin(); it != apisObj.end(); ++it)
+    {
+        const QString name = it.key();
+        Api api;
+        api.apiKey      = SecretStorage::readSecret(SecretStorage::apiKeyKey(name));
+        api.secretKey   = SecretStorage::readSecret(SecretStorage::secretKeyKey(name));
+        p.apis[name]    = api;
+    }
+
+    if (!p.apis.contains(p.activeApi))
+        return std::unexpected("There are no active APIs in the API list within the configuration");
+
+    return p;
+}
+
+std::expected<MarketDataParams, QString> ConfigurationManager::readMarketDataObject(const QJsonObject& root)
+{
+    MarketDataParams p;
+    const QJsonObject obj = root.value(MarketDataObject).toObject();
+
+    p.klineHistoryLimit = obj.value("KlineHistoryLimit").toInt(p.klineHistoryLimit);
+    p.maxKlinesPerTf    = obj.value("MaxKlinesPerTf").toInt(p.maxKlinesPerTf);
+    p.maxTradesInMemory = obj.value("MaxTradesInMemory").toInt(p.maxTradesInMemory);
+    p.orderbookDepth    = obj.value("OrderbookDepth").toInt(p.orderbookDepth);
+
+    return p.sanitized();
+}
+
+void ConfigurationManager::emitChanged(const ConfigurationParams &oldConfig, const ConfigurationParams &newConfig)
+{
+    emitIfChanged(oldConfig.engine.autoConnection, newConfig.engine.autoConnection, [this]{ emit autoConnectionChanged(); });
+    emitIfChanged(oldConfig.engine.testnet,        newConfig.engine.testnet,        [this]{ emit testnetChanged(); });
+    emitIfChanged(oldConfig.engine.enableTrades,   newConfig.engine.enableTrades,   [this]{ emit enableTradesChanged(); });
+
+
+    emitIfChanged(oldConfig.account.activeApi, newConfig.account.activeApi, [this]{ emit activeApiChanged(); });
+    emitIfChanged(oldConfig.account.apis,      newConfig.account.apis,      [this]{ emit apisChanged(); });
+
+    emitIfChanged(oldConfig.marketData.orderbookDepth,    newConfig.marketData.orderbookDepth,    [this]{ emit orderbookDepthChanged(); });
+    emitIfChanged(oldConfig.marketData.maxTradesInMemory, newConfig.marketData.maxTradesInMemory, [this]{ emit maxTradesInMemoryChanged(); });
+    emitIfChanged(oldConfig.marketData.klineHistoryLimit, newConfig.marketData.klineHistoryLimit, [this]{ emit klineHistoryLimitChanged(); });
+    emitIfChanged(oldConfig.marketData.maxKlinesPerTf,    newConfig.marketData.maxKlinesPerTf,    [this]{ emit maxKlinesPerTfChanged(); });
 }
 
 // ==================================   Singleton  ==================================
@@ -86,21 +128,29 @@ ConfigurationManager::ConfigurationManager(QObject* parent)
 {
     if (!QFile::exists(configPath()))
     {
-        m_data.autoConnection = true;
-        m_data.activeApi = QStringLiteral("default");
-        m_data.testnet = true;
-        m_data.enableTrades = false;
-        m_data.apis[QStringLiteral("default")] = Api{ "", "" };
-
+        applyDefaults();
         auto res = trySave();
-        if (!res.has_value())
-            throw std::runtime_error(res.error().toStdString());
+        if (!res)
+            m_startupError = tr("Failed to create default config: %1").arg(res.error());
+        return;
     }
-    else
+
+    auto res = tryLoad();
+    if (!res)
     {
-        auto res = tryLoad();
-        if (!res.has_value())
-            throw std::runtime_error(res.error().toStdString());
+        const QString bak = configPath() + QStringLiteral(".bak");
+        QFile::remove(bak);
+        QFile::rename(configPath(), bak);
+
+        applyDefaults();
+        auto saved = trySave();
+        if (!saved)
+        {
+            m_startupError = tr("Failed to create default config: %1").arg(saved.error());
+            return;
+        }
+        m_startupError = tr("Config is corrupted:\n%1.\nDefaults restored, old file saved as %2")
+                             .arg(res.error(), bak);
     }
 }
 
@@ -121,32 +171,50 @@ std::expected<ConfigurationParams, QString> ConfigurationManager::tryLoad()
         return std::unexpected(parseError.errorString());
 
     const QJsonObject root = doc.object();
-    m_data.apis.clear();
 
-    const QJsonObject apisObj = root.value("APIs").toObject();
-    for (auto it = apisObj.begin(); it != apisObj.end(); ++it)
+    // Проверка версии
+    QString version = root.value("Version").toString(SupportedVersion);
+    if (version != SupportedVersion)
+        return std::unexpected(QLatin1String("You use configuration file with unsupported version.\nCurrent version: \'%1\'\nSupported version: \'%2\'")
+                                   .arg(version, SupportedVersion));
+
+    ConfigurationParams p;
+
+    // Чтение EngineObject
+    if (!root.contains(EngineObject))
+        return std::unexpected(QLatin1String("The configuration file must contain an object \'%1\'").arg(EngineObject));
+
     {
-        const QString name = it.key();
-        Api api;
-        api.apiKey        = readSecret(apiKeyKey(name));
-        api.secretKey     = readSecret(secretKeyKey(name));
-        m_data.apis[name] = api;
+        auto res = readEngineObject(root);
+        if (!res)
+            return std::unexpected(res.error());
+        p.engine = res.value();
     }
 
-    const QJsonObject generalObj = root.value("General").toObject();
-    m_data.autoConnection      = generalObj.value("AutoConnection").toBool(true);
-    m_data.activeApi           = generalObj.value("ActiveAPI").toString();
-    m_data.testnet             = generalObj.value("Testnet").toBool(true);
-    m_data.enableTrades        = generalObj.value("EnableTrades").toBool(false);
+    // Чтение MarketDataObject
+    if (!root.contains(MarketDataObject))
+        return std::unexpected(QLatin1String("The configuration file must contain an object \'%1\'").arg(MarketDataObject));
 
-    if (!m_data.apis.contains(m_data.activeApi))
-        m_data.activeApi = m_data.apis.isEmpty() ? QString{} : m_data.apis.firstKey();
+    {
+        auto res = readMarketDataObject(root);
+        if (!res)
+            return std::unexpected(res.error());
+        p.marketData = res.value();
+    }
 
-    emit apisChanged();
-    emit activeApiChanged();
-    emit autoConnectionChanged();
-    emit testnetChanged();
-    emit enableTradesChanged();
+    // Чтение AccountObject
+    if (!root.contains(AccountObject))
+        return std::unexpected(QLatin1String("The configuration file must contain an object \'%1\'").arg(AccountObject));
+
+    {
+        auto res = readAccountObject(root);
+        if (!res)
+            return std::unexpected(res.error());
+        p.account = res.value();
+    }
+
+    const ConfigurationParams& old = std::exchange(m_data, std::move(p));
+    emitChanged(old, m_data);
 
     return m_data;
 }
@@ -158,48 +226,80 @@ std::expected<void, QString> ConfigurationManager::trySave()
     const QString dir = QFileInfo(configPath()).absolutePath();
     QDir().mkpath(dir);
 
-    QFile file(configPath());
+    QSaveFile file(configPath());
     if (!file.open(QIODevice::WriteOnly))
         return std::unexpected(file.errorString());
 
     QJsonObject root;
 
+    // Запись версии
+    root["Version"] = SupportedVersion;
+
+    // Запись EngineObject
+    QJsonObject engineObj;
+
+    engineObj["AutoConnection"] = m_data.engine.autoConnection;
+    engineObj["Testnet"]        = m_data.engine.testnet;
+    engineObj["EnableTrades"]   = m_data.engine.enableTrades;
+    engineObj["CurrentInstrument"] = m_data.engine.currentInstrument;
+    engineObj["IgnoreUnknownInstruments"] = m_data.engine.ignoreUnknownInstruments;
+    engineObj["EnsureCurrentInstrument"] = m_data.engine.ensureCurrentInstrument;
+
+    QJsonArray arrInstruments;
+    for (const auto& inst : std::as_const(m_data.engine.instruments))
+        arrInstruments.append(inst);
+
+    engineObj["Instruments"] = arrInstruments;
+
+    // Запись AccountObject
+    QJsonObject accountObj;
+
+    accountObj["ActiveAPI"]      = m_data.account.activeApi;
+
     QJsonObject apisObj;
-    for (auto it = m_data.apis.begin(); it != m_data.apis.end(); ++it)
+    for (auto it = m_data.account.apis.begin(); it != m_data.account.apis.end(); ++it)
     {
         const QString name = it.key();
         const Api& api = it.value();
 
-        if (!writeSecret(apiKeyKey(name), api.apiKey))
+        if (!SecretStorage::writeSecret(SecretStorage::apiKeyKey(name), api.apiKey))
             return std::unexpected(QStringLiteral("Failed to write API key '%1'").arg(name));
-        if (!writeSecret(secretKeyKey(name), api.secretKey))
+        if (!SecretStorage::writeSecret(SecretStorage::secretKeyKey(name), api.secretKey))
             return std::unexpected(QStringLiteral("Failed to write secret key '%1'").arg(name));
 
         apisObj[name] = QJsonObject{};
     }
-    root["APIs"] = apisObj;
+    accountObj["APIs"] = apisObj;
 
-    QJsonObject generalObj;
-    generalObj["AutoConnection"] = m_data.autoConnection;
-    generalObj["ActiveAPI"]      = m_data.activeApi;
-    generalObj["Testnet"]        = m_data.testnet;
-    generalObj["EnableTrades"]   = m_data.enableTrades;
-    root["General"]              = generalObj;
+    // Запись MarketDataObject
+    QJsonObject marketDataObj;
+
+    marketDataObj["KlineHistoryLimit"]  = m_data.marketData.klineHistoryLimit;
+    marketDataObj["MaxKlinesPerTf"]     = m_data.marketData.maxKlinesPerTf;
+    marketDataObj["MaxTradesInMemory"]  = m_data.marketData.maxTradesInMemory;
+    marketDataObj["OrderbookDepth"]     = m_data.marketData.orderbookDepth;
+
+    root[EngineObject]     = engineObj;
+    root[AccountObject]    = accountObj;
+    root[MarketDataObject] = marketDataObj;
 
     const QJsonDocument doc(root);
     if (file.write(doc.toJson(QJsonDocument::Indented)) < 0)
         return std::unexpected(file.errorString());
-
-    file.close();
+    if (!file.commit())
+        return std::unexpected(file.errorString());
     return {};
 }
+
+const ConfigurationParams &ConfigurationManager::data() const { return m_data; }
 
 // ==================================   Q_INVOKABLE  ==================================
 
 bool ConfigurationManager::reload()
 {
     auto res = tryLoad();
-    if (!res.has_value()) {
+    if (!res.has_value())
+    {
         emit errorOccurred(res.error());
         return false;
     }
@@ -209,10 +309,39 @@ bool ConfigurationManager::reload()
 bool ConfigurationManager::saveConfig()
 {
     auto res = trySave();
-    if (!res.has_value()) {
+    if (!res.has_value())
+    {
         emit errorOccurred(res.error());
         return false;
     }
+    return true;
+}
+
+void ConfigurationManager::clearStartupError()
+{
+    if (m_startupError.isEmpty())
+        return;
+    m_startupError.clear();
+    emit startupErrorChanged();
+}
+
+bool ConfigurationManager::removeInstrument(const QString& name)
+{
+    if (!m_data.engine.instruments.contains(name))
+        return false;
+
+    m_data.engine.instruments.remove(name);
+    emit instrumentsChanged();
+    return true;
+}
+
+bool ConfigurationManager::addInstrument(const QString &name)
+{
+    if (m_data.engine.instruments.contains(name))
+        return false;
+
+    m_data.engine.instruments.insert(name);
+    emit instrumentsChanged();
     return true;
 }
 
@@ -221,7 +350,8 @@ bool ConfigurationManager::addApi(const QString& name,
                                   const QString& secretKey)
 {
     auto res = tryAddApi(name, Api{ apiKey, secretKey });
-    if (!res.has_value()) {
+    if (!res.has_value())
+    {
         emit errorOccurred(res.error());
         return false;
     }
@@ -242,12 +372,12 @@ bool ConfigurationManager::removeApi(const QString& name)
 QVariantMap ConfigurationManager::api(const QString& name) const
 {
     QVariantMap m;
-    if (!m_data.apis.contains(name))
+    if (!m_data.account.apis.contains(name))
         return m;
 
-    const Api& a = m_data.apis.value(name);
-    m["apiKey"]    = a.apiKey;
-    m["secretKey"] = a.secretKey;
+    const Api& a = m_data.account.apis.value(name);
+    m["apiKey"]    = a.apiKey.left(4) + "..." + a.apiKey.right(4);
+    m["secretKey"] = "...";
     return m;
 }
 
@@ -255,29 +385,29 @@ QVariantMap ConfigurationManager::api(const QString& name) const
 
 std::expected<void, QString> ConfigurationManager::tryAddApi(const QString& name, const Api& api)
 {
-    if (m_data.apis.contains(name))
+    if (m_data.account.apis.contains(name))
         return std::unexpected(QStringLiteral("Such a key exists"));
 
-    if (!writeSecret(apiKeyKey(name), api.apiKey))
+    if (!SecretStorage::writeSecret(SecretStorage::apiKeyKey(name), api.apiKey))
         return std::unexpected(QStringLiteral("Failed to write API key to keychain"));
-    if (!writeSecret(secretKeyKey(name), api.secretKey))
+    if (!SecretStorage::writeSecret(SecretStorage::secretKeyKey(name), api.secretKey))
         return std::unexpected(QStringLiteral("Failed to write secret key to keychain"));
 
-    m_data.apis[name] = api;
+    m_data.account.apis[name] = api;
     emit apisChanged();
     return {};
 }
 
 std::expected<void, QString> ConfigurationManager::tryRemoveApi(const QString& name)
 {
-    if (name == m_data.activeApi)
+    if (name == m_data.account.activeApi)
         return std::unexpected(QStringLiteral("Can not delete an active key"));
-    if (!m_data.apis.contains(name))
+    if (!m_data.account.apis.contains(name))
         return std::unexpected(QStringLiteral("Such a key does not exist"));
 
-    deleteSecret(apiKeyKey(name));
-    deleteSecret(secretKeyKey(name));
-    m_data.apis.remove(name);
+    SecretStorage::deleteSecret(SecretStorage::apiKeyKey(name));
+    SecretStorage::deleteSecret(SecretStorage::secretKeyKey(name));
+    m_data.account.apis.remove(name);
 
     emit apisChanged();
     return {};
@@ -285,41 +415,42 @@ std::expected<void, QString> ConfigurationManager::tryRemoveApi(const QString& n
 
 std::expected<void, QString> ConfigurationManager::trySetActiveApi(const QString& name)
 {
-    if (!m_data.apis.contains(name))
+    if (!m_data.account.apis.contains(name))
         return std::unexpected(QStringLiteral("Such a key does not exist"));
 
-    if (m_data.activeApi == name)
+    if (m_data.account.activeApi == name)
         return {};
 
-    m_data.activeApi = name;
+    m_data.account.activeApi = name;
     emit activeApiChanged();
     return {};
 }
 
-// ==================================   Slots (Q_PROPERTY WRITE)  ==================================
+// ==================================   Q_PROPERTY  ==================================
+
+bool ConfigurationManager::autoConnection() const { return m_data.engine.autoConnection; }
+
+bool ConfigurationManager::testnet() const { return m_data.engine.testnet; }
+
+bool ConfigurationManager::enableTrades() const { return m_data.engine.enableTrades; }
+
+QString ConfigurationManager::activeApi() const { return m_data.account.activeApi; }
+
+QStringList ConfigurationManager::apiNames() const { return m_data.account.apis.keys(); }
 
 void ConfigurationManager::setAutoConnection(bool enabled)
 {
-    if (m_data.autoConnection == enabled)
-        return;
-    m_data.autoConnection = enabled;
-    emit autoConnectionChanged();
+    assign(m_data.engine.autoConnection, enabled, [this]{ emit autoConnectionChanged(); });
 }
 
 void ConfigurationManager::setEnableTrades(bool enabled)
 {
-    if (m_data.enableTrades == enabled)
-        return;
-    m_data.enableTrades = enabled;
-    emit enableTradesChanged();
+    assign(m_data.engine.enableTrades, enabled, [this]{ emit enableTradesChanged(); });
 }
 
 void ConfigurationManager::setTestnet(bool enabled)
 {
-    if (m_data.testnet == enabled)
-        return;
-    m_data.testnet = enabled;
-    emit testnetChanged();
+    assign(m_data.engine.testnet, enabled, [this]{ emit testnetChanged(); });
 }
 
 void ConfigurationManager::setActiveApi(const QString& name)
@@ -327,6 +458,71 @@ void ConfigurationManager::setActiveApi(const QString& name)
     auto res = trySetActiveApi(name);
     if (!res.has_value())
         emit errorOccurred(res.error());
+}
+
+int ConfigurationManager::orderbookDepth()    const { return m_data.marketData.orderbookDepth; }
+
+int ConfigurationManager::klineHistoryLimit() const { return m_data.marketData.klineHistoryLimit; }
+
+int ConfigurationManager::maxTradesInMemory() const { return m_data.marketData.maxTradesInMemory; }
+
+int ConfigurationManager::maxKlinesPerTf()    const { return m_data.marketData.maxKlinesPerTf; }
+
+QString ConfigurationManager::startupError() const { return m_startupError; }
+
+bool ConfigurationManager::hasStartupError() const { return !m_startupError.isEmpty(); }
+
+QString ConfigurationManager::currentInstrument() const { return m_data.engine.currentInstrument; }
+
+QStringList ConfigurationManager::instruments() const { return m_data.engine.instruments.values(); }
+
+bool ConfigurationManager::ignoreUnknownInstruments() const { return m_data.engine.ignoreUnknownInstruments; }
+
+bool ConfigurationManager::ensureCurrentInstrument() const { return m_data.engine.ensureCurrentInstrument; }
+
+void ConfigurationManager::setOrderbookDepth(int v)
+{
+    v = clampOrderbookDepth(v);
+    assign(m_data.marketData.orderbookDepth, v, [this]{ emit orderbookDepthChanged(); });
+}
+
+void ConfigurationManager::setKlineHistoryLimit(int v)
+{
+    v = clampKlineHistoryLimit(v);
+    assign(m_data.marketData.klineHistoryLimit, v, [this]{ emit klineHistoryLimitChanged(); });
+}
+
+void ConfigurationManager::setMaxTradesInMemory(int v)
+{
+    v = clampMaxTrades(v);
+    assign(m_data.marketData.maxTradesInMemory, v, [this]{ emit maxTradesInMemoryChanged(); });
+}
+
+void ConfigurationManager::setMaxKlinesPerTf(int v)
+{
+    v = clampMaxKlinesPerTf(v);
+    assign(m_data.marketData.maxKlinesPerTf, v, [this]{ emit maxKlinesPerTfChanged(); });
+}
+
+void ConfigurationManager::setCurrentInstrument(const QString &name)
+{
+    assign(m_data.engine.currentInstrument, name, [this]{ emit currentInstrumentChanged(); });
+}
+
+void ConfigurationManager::setInstruments(const QStringList &list)
+{
+    auto srcList = m_data.engine.instruments.values();
+    assign(srcList, list, [this]{ emit instrumentsChanged(); });
+}
+
+void ConfigurationManager::setIgnoreUnknownInstruments(bool e)
+{
+    assign(m_data.engine.ignoreUnknownInstruments, e, [this]{ emit ignoreUnknownInstrumentsChanged(); });
+}
+
+void ConfigurationManager::setEnsureCurrentInstrument(bool e)
+{
+    assign(m_data.engine.ensureCurrentInstrument, e, [this]{ emit ensureCurrentInstrumentChanged(); });
 }
 
 } // namespace Core

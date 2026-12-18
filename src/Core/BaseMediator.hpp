@@ -3,11 +3,11 @@
 #include "Streamer/IStreamer.hpp"
 #include "Streamer/StreamerSignals.hpp"
 #include "Service/ServiceSignals.hpp"
-#include <QObject>
+#include "BaseMediatorSignals.hpp"
 
 namespace Core {
 
-class BaseMediator : public QObject
+class BaseMediator : public BaseMediatorSignals
 {
     Q_OBJECT
 public:
@@ -17,13 +17,10 @@ public:
 
 signals:
 
-    void errorOccurredWithId(const QString& id, const QString& error);
-    void errorOccurred(const QString& error);
     void downloadProgress(qint64 bytesReceived, qint64 bytesTotal);
     void streamerStarted(const QString& id);
     void streamerStopped(const QString& id);
     void pingMeasured(const QString& id, qint64 pingMs);
-    void messageSent(const QString& msg);
 
 protected:
 

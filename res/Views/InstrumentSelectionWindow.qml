@@ -53,6 +53,8 @@ Window {
                 return
 
             root.instrumentOpened(inst)
+
+            instrumentSelected = false
         }
 
         function confirmClose(inst)
@@ -63,6 +65,8 @@ Window {
             root.instrumentClosed(inst)
         }
     }
+
+    Component.onCompleted: availableInsts.categoryFilter = tabsBar.modelTabs[tabsBar.currentIndex].type
 
     signal currentInstrumentSelected(tInstrumentInfo inst)
     signal instrumentOpened(tInstrumentInfo inst)
@@ -206,8 +210,10 @@ Window {
                 SplitView.preferredWidth: mainLayout.width * 0.5
                 SplitView.minimumWidth: 100
 
-                listInsts: AppCore.marketState.availableInsts
+                listInsts: AppCore.marketState.availableInstruments
                 selectedId: internal.selectedInstrument.id
+                hideOpened: true
+                openedIds: AppCore.marketState.openedKeys
 
                 onClickedOnInstrument: function(inst) {
                     internal.selectInstrument(inst)
@@ -225,7 +231,7 @@ Window {
                 SplitView.preferredWidth: mainLayout.width * 0.5
                 SplitView.minimumWidth: 100
 
-                listInsts: AppCore.marketState.openedInsts
+                listInsts: AppCore.marketState.openedInstruments
                 selectedId: internal.selectedInstrument.id
 
                 onClickedOnInstrument: function(inst) {

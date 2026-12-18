@@ -17,6 +17,16 @@ namespace Core::Tools {
         return m_categoryFilter;
     }
 
+    bool InstrumentFilterProxyModel::getHideOpened() const
+    {
+        return m_hideOpened;
+    }
+
+    QStringList InstrumentFilterProxyModel::getOpenedIds() const
+    {
+        return m_openedIds;
+    }
+
     void InstrumentFilterProxyModel::setSymbolFilter(const QString &text)
     {
         if (m_symbolFilter == text)
@@ -26,7 +36,7 @@ namespace Core::Tools {
 
         emit symbolFilterChanged();
 
-        invalidate();
+        invalidateFilter();
     }
 
     void InstrumentFilterProxyModel::setCategoryFilter(Types::EnumHelpers::MarketType category)
@@ -38,7 +48,25 @@ namespace Core::Tools {
 
         emit categoryFilterChanged();
 
-        invalidate();
+        invalidateFilter();
+    }
+
+    void InstrumentFilterProxyModel::setHideOpened(bool v)
+    {
+        if (m_hideOpened == v)
+            return;
+        m_hideOpened = v;
+        emit hideOpenedChanged();
+        invalidateFilter();
+    }
+
+    void InstrumentFilterProxyModel::setOpenedIds(const QStringList &ids)
+    {
+        if (m_openedIds == ids)
+            return;
+        m_openedIds = ids;
+        if (m_hideOpened)
+            invalidateFilter();
     }
 
     bool InstrumentFilterProxyModel::filterAcceptsRow(int sourceRow, const QModelIndex &sourceParent) const
@@ -48,6 +76,13 @@ namespace Core::Tools {
             return true;
 
         const QModelIndex idx = model->index(sourceRow, 0, sourceParent);
+
+        if (m_hideOpened)
+        {
+            const auto inst = model->data(idx, InstrumentModel::InstrumentRole).value<InstrumentInfo>();
+            if (m_openedIds.contains(inst.id()))
+                return false;
+        }
 
         if (!m_symbolFilter.isEmpty())
         {

@@ -3,11 +3,12 @@
 #include <QObject>
 #include "Tools/Export/ExporterCreator.hpp"
 #include "Tools/Export/Converters.hpp"
+#include "BaseServiceSignals.hpp"
 
 namespace Core
 {
 
-class BaseService : public QObject
+class BaseService : public BaseServiceSignals
 {
     Q_OBJECT
 public:
@@ -57,18 +58,12 @@ protected:
 
 signals:
 
-    // Уведомляет об ошибке
-    void errorOccurred(const QString& error);
-    // Уведомляет об предупреждении
-    void warningOccurred(const QString& warning);
     // Уведомляет об прогрессе загрузки запроса
     void downloadProgress(qint64 bytesReceived, qint64 bytesTotal);
     // Уведомляет о старте потоковых данных
     void streamerStarted(const QString& id);
     // Уведомляет о остановке потоковых данных
     void streamerStopped(const QString& id);
-
-    void messageReceived(const QString& msg);
 
 };
 

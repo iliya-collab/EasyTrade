@@ -28,10 +28,14 @@ namespace Core::Tools {
         void addTrade(const PublicTradeInfo& item);
         void addTradeBatch(const PublicTrades& items);
 
+        void setMaxTradesInMemory(int n);
+
     private:
 
-        PublicTrades m_trades;
-        int m_nTrades = 50;
+        PublicTrades m_trades{};
+        int m_maxTradesInMemory{0};
+
+        void clip();
 
     };
 
