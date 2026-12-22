@@ -54,8 +54,6 @@ Window {
 
                     required property string path
                     required property string name
-                    required property string tf
-                    required property int outputs
                     required property string description
 
                     width: ListView.view.width
