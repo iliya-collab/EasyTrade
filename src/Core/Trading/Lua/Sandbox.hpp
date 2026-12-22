@@ -1,18 +1,18 @@
-#ifndef LUASANDBOX_HPP
-#define LUASANDBOX_HPP
+#ifndef SANDBOX_H
+#define SANDBOX_H
 #include <sol/sol.hpp>
 
-namespace Core::Trading
+namespace Core::Trading::Lua
 {
 
-class LuaSandbox
+class Sandbox
 {
 private:
 
     static constexpr int kMaxInstructionsPerCall = 1'000'000;
     static void instructionLimitHook(lua_State* L, lua_Debug*);
 
-    explicit LuaSandbox() = default;
+    explicit Sandbox() = default;
 
 public:
 
@@ -38,4 +38,4 @@ public:
 
 }
 
-#endif // LUASANDBOX_HPP
+#endif // SANDBOX_H

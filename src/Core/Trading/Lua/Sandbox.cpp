@@ -1,21 +1,22 @@
-#include "LuaSandbox.hpp"
+#include "Sandbox.hpp"
 #include <algorithm>
 #include "Tools/Logging.hpp"
 #include "Trading/Common/Types.hpp"
 #include "Trading/Common/IIndicatorSeries.hpp"
 
+using namespace Core::Trading::Lua;
 
-void Core::Trading::LuaSandbox::instructionLimitHook(lua_State *L, lua_Debug *)
+void Sandbox::instructionLimitHook(lua_State *L, lua_Debug *)
 {
     luaL_error(L, "instruction limit exceeded");
 }
 
-void Core::Trading::LuaSandbox::armLimit(sol::state &lua)
+void Sandbox::armLimit(sol::state &lua)
 {
     lua_sethook(lua.lua_state(), instructionLimitHook, LUA_MASKCOUNT, kMaxInstructionsPerCall);
 }
 
-void Core::Trading::LuaSandbox::openSandbox(sol::state &lua)
+void Sandbox::openSandbox(sol::state &lua)
 {
     lua.open_libraries(sol::lib::base, sol::lib::math, sol::lib::string, sol::lib::table);
 
@@ -30,7 +31,7 @@ void Core::Trading::LuaSandbox::openSandbox(sol::state &lua)
 
 }
 
-void Core::Trading::LuaSandbox::registerTypeBar(sol::state& lua)
+void Sandbox::registerTypeBar(sol::state& lua)
 {
     lua.new_usertype<Bar>("Bar",
         "open",   &Bar::open,
@@ -42,7 +43,7 @@ void Core::Trading::LuaSandbox::registerTypeBar(sol::state& lua)
     );
 }
 
-void Core::Trading::LuaSandbox::registerTypeIndicatorSeries(sol::state &lua)
+void Sandbox::registerTypeIndicatorSeries(sol::state &lua)
 {
     using Core::Trading::IIndicatorSeries;
 
@@ -62,7 +63,7 @@ void Core::Trading::LuaSandbox::registerTypeIndicatorSeries(sol::state &lua)
 }
 
 /*std::expected<Core::Trading::ScriptMetaDataTable, std::string>
-Core::Trading::LuaSandbox::parseMeta(sol::state &lua, const std::string &scriptId)
+Core::Trading::Sandbox::parseMeta(sol::state &lua, const std::string &scriptId)
 {
     sol::optional<sol::table> meta = lua["meta"];
     if (!meta)
