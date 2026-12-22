@@ -98,3 +98,8 @@ std::string Core::Trading::LuaIndicator::tf() const
 {
     return m_meta.tf;
 }
+
+std::string Core::Trading::LuaIndicator::instId() const
+{
+    return m_meta.instrument;
+}

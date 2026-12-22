@@ -61,35 +61,36 @@ struct Rgba
     uint8_t g = 255;
     uint8_t b = 255;
     uint8_t a = 255;
-
-    std::optional<Rgba> from(std::string_view view)
-    {
-        if (view.size() != 7 && view.size() != 9 || view[0] != '#')
-            return std::nullopt;
-
-        std::uint32_t v = 0;
-        const char* end = view.data() + view.size();
-        auto [p, ec] = std::from_chars(view.data() + 1, end, v, 16);
-        if (ec != std::errc{} || p != end)
-            return std::nullopt;
-
-        Rgba c;
-
-        c.b = static_cast<std::uint8_t>(v & 0xFF);
-        c.g = static_cast<std::uint8_t>((v >> 8) & 0xFF);
-        c.r = static_cast<std::uint8_t>((v >> 16) & 0xFF);
-        if (view.size() == 9)
-            c.a = static_cast<std::uint8_t>((v >> 24) & 0xFF);
-
-        return c;
-    }
-
-    std::string to()
-    {
-        return std::format("#{:02x}{:02x}{:02x}{:02x}",
-                           unsigned(a), unsigned(r), unsigned(g), unsigned(b));
-    }
 };
+
+inline std::optional<Rgba> fromString(std::string_view view)
+{
+    if (view.size() != 7 && view.size() != 9 || view[0] != '#')
+        return std::nullopt;
+
+    std::uint32_t v = 0;
+    const char* end = view.data() + view.size();
+    auto [p, ec] = std::from_chars(view.data() + 1, end, v, 16);
+    if (ec != std::errc{} || p != end)
+        return std::nullopt;
+
+    Rgba c;
+
+    c.b = static_cast<std::uint8_t>(v & 0xFF);
+    c.g = static_cast<std::uint8_t>((v >> 8) & 0xFF);
+    c.r = static_cast<std::uint8_t>((v >> 16) & 0xFF);
+    if (view.size() == 9)
+        c.a = static_cast<std::uint8_t>((v >> 24) & 0xFF);
+
+    return c;
+}
+
+inline std::string toString(Rgba color)
+{
+    return std::format("#{:02x}{:02x}{:02x}{:02x}",
+                       unsigned(color.a), unsigned(color.r),
+                       unsigned(color.g), unsigned(color.b));
+}
 
 struct Colorized
 {
@@ -148,6 +149,7 @@ struct ModuleInfo
     std::string path;
     sol::table script;
     sol::table instance;
+
     IndicatorMetadata meta;
     IndicatorDisplay display;
 };

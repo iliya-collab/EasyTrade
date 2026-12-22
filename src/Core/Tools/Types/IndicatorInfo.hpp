@@ -5,6 +5,7 @@
 namespace Core::Tools::Types
 {
 
+// Объединяет информацию из meta и display таблиц для работы из UI
 struct IndicatorInfo
 {
     Q_GADGET

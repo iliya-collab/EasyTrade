@@ -21,6 +21,7 @@ public:
     void    reset() override;
     int     period() const override;
     std::string tf() const override;
+    std::string instId() const override;
 
 private:
 

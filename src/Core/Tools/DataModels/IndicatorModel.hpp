@@ -19,9 +19,6 @@ public:
     enum Role {
         PathRole = Qt::UserRole + 1,
         NameRole,
-        TfRole,
-        PeriodRole,
-        OutputsRole,
         DescriptionRole
     };
 

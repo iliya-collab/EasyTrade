@@ -2,77 +2,245 @@
 #include "LuaIndicator.hpp"
 #include "LuaIndicatorSeries.hpp"
 #include "Tools/Logging.hpp"
-#include "Trading/Sandbox/LuaSandbox.hpp"
+#include "Trading/Lua/Sandbox.hpp"
+#include "Trading/Lua/Rarser.hpp"
 #include "Trading/Common/MathTrading.hpp"
 
-namespace {
-
-using namespace Core::Trading;
-
-std::optional<Range> parseScale(const sol::table &display)
-{
-    sol::optional<sol::table> scaleOpt = display["scale"];
-    if (!scaleOpt)
-        return std::nullopt;
-
-    Range range;
-    range.from = scaleOpt->get_or("min", range.from);
-    range.to   = scaleOpt->get_or("max", range.to);
-
-    return range;
-}
-
-}
-
 std::expected<Core::Trading::IndicatorDisplay, std::string>
-Core::Trading::IndicatorManager::parseDisplay(const sol::table &display)
+Core::Trading::IndicatorManager::parseDisplay(const sol::table& display)
 {
-    IndicatorDisplay displayTable;
+    using namespace Lua;
+    constexpr std::size_t kMaxEntries = 16;
 
-    displayTable.height     = display.get_or("height", displayTable.height);
-    displayTable.precision  = display.get_or("precision", displayTable.precision);
-    displayTable.symmetric  = display.get_or<bool>("symmetric", displayTable.symmetric);
-    displayTable.baseline   = display.get_or("baseline", displayTable.baseline);
-    displayTable.scale      = parseScale(display);
+    IndicatorDisplay d;
 
-    if (displayTable.height <= 0)
-        return std::unexpected("indicator display: 'height' must be > 0");
-    if (displayTable.precision <= 0)
-        return std::unexpected("indicator display: 'precision' must be > 0");
+    // ---- height, precision, symmetric, baseline ----
+    auto height = readOptional<int>(display, "height");
+    if (!height)
+        return std::unexpected(height.error());
+    if (*height)
+    {
+        if (**height < 60 || **height > 600)
+            return std::unexpected("height: must be in [60, 600]");
+        d.height = **height;
+    }
 
-    return displayTable;
+    auto precision = readOptional<int>(display, "precision");
+    if (!precision)
+        return std::unexpected(precision.error());
+    if (*precision)
+    {
+        if (**precision < 0 || **precision > 8)
+            return std::unexpected("precision: must be in [0, 8]");
+        d.precision = **precision;
+    }
+
+    auto symmetric = readOptional<bool>(display, "symmetric");
+    if (!symmetric)
+        return std::unexpected(symmetric.error());
+    if (*symmetric)
+        d.symmetric = **symmetric;
+
+    auto baseline = readOptional<double>(display, "baseline");
+    if (!baseline)
+        return std::unexpected(baseline.error());
+    d.baseline = *baseline;
+
+    // ---- levels ----
+    auto levels = readArray<double>(display, "levels", kMaxEntries);
+    if (!levels)
+        return std::unexpected(levels.error());
+    d.levels = std::move(*levels);
+
+    // ---- scale ----
+    auto scale = readTable(display, "scale");
+    if (!scale)
+        return std::unexpected(scale.error());
+    if (*scale)
+    {
+        auto lo = readRequired<double>(**scale, "min");
+        if (!lo)
+            return std::unexpected(std::format("scale.{}", lo.error()));
+        auto hi = readRequired<double>(**scale, "max");
+        if (!hi)
+            return std::unexpected(std::format("scale.{}", hi.error()));
+        if (*lo >= *hi)
+            return std::unexpected("scale: 'min' must be less than 'max'");
+
+        d.scale = Range{ *lo, *hi };
+    }
+
+    // ---- bands ----
+    auto bands = readTables(display, "bands", kMaxEntries);
+    if (!bands)
+        return std::unexpected(bands.error());
+
+    for (std::size_t i = 0; i < bands->size(); ++i)
+    {
+        const sol::table& b = (*bands)[i];
+        const std::string at = std::format("bands[{}]", i + 1);
+
+        auto from = readRequired<double>(b, "from");
+        if (!from)
+            return std::unexpected(std::format("{}.{}", at, from.error()));
+        auto to = readRequired<double>(b, "to");
+        if (!to)
+            return std::unexpected(std::format("{}.{}", at, to.error()));
+        if (*from >= *to)
+            return std::unexpected(std::format("{}: 'from' must be less than 'to'", at));
+
+        BandDisplay band;
+        band.range = Range{ *from, *to };
+        band.color = Rgba{ 120, 120, 120, 40 };      // без color: бледно-серая зона, а не белая
+
+        auto color = readOptional<std::string>(b, "color");
+        if (!color)
+            return std::unexpected(std::format("{}.{}", at, color.error()));
+        if (*color)
+        {
+            auto c = fromString(**color);
+            if (!c)
+                return std::unexpected(std::format("{}.color: expected '#rrggbb' or '#aarrggbb'", at));
+            band.color = *c;
+        }
+
+        d.bands.push_back(std::move(band));
+    }
+
+    // ---- lines ----
+    auto lines = readTables(display, "lines", kMaxEntries);
+    if (!lines)
+        return std::unexpected(lines.error());
+
+    for (std::size_t i = 0; i < lines->size(); ++i)
+    {
+        const sol::table& l = (*lines)[i];
+        const std::string at = std::format("lines[{}]", i + 1);
+
+        LineDisplay line;
+
+        auto name = readOptional<std::string>(l, "name");
+        if (!name)
+            return std::unexpected(std::format("{}.{}", at, name.error()));
+        if (*name)
+            line.name = std::move(**name);
+
+        auto color = readOptional<std::string>(l, "color");
+        if (!color)
+            return std::unexpected(std::format("{}.{}", at, color.error()));
+        if (*color)
+        {
+            auto c = fromString(**color);
+            if (!c)
+                return std::unexpected(std::format("{}.color: expected '#rrggbb' or '#aarrggbb'", at));
+            line.color = *c;
+        }
+
+        auto colorNeg = readOptional<std::string>(l, "colorNeg");
+        if (!colorNeg)
+            return std::unexpected(std::format("{}.{}", at, colorNeg.error()));
+        if (*colorNeg)
+        {
+            auto c = fromString(**colorNeg);
+            if (!c)
+                return std::unexpected(std::format("{}.colorNeg: expected '#rrggbb' or '#aarrggbb'", at));
+            line.colorNeg = *c;
+        }
+
+        auto width = readOptional<double>(l, "width");
+        if (!width)
+            return std::unexpected(std::format("{}.{}", at, width.error()));
+        if (*width)
+        {
+            if (**width < 0.5 || **width > 6.0)
+                return std::unexpected(std::format("{}.width: must be in [0.5, 6]", at));
+            line.width = **width;
+        }
+
+        auto style = readOptional<std::string>(l, "style");
+        if (!style)
+            return std::unexpected(std::format("{}.{}", at, style.error()));
+        if (*style)
+        {
+            line.style = stringToLineStyle(**style);
+            if (line.style == LineStyle::None)
+                return std::unexpected(std::format(
+                    "{}.style: unknown value '{}' (line, histogram, area, step, dots)", at, **style));
+        }
+
+        d.lines.push_back(std::move(line));
+    }
+
+    return d;
 }
 
 std::expected<Core::Trading::IndicatorMetadata, std::string>
-Core::Trading::IndicatorManager::parseMetadata(const sol::table &meta)
+Core::Trading::IndicatorManager::parseMetadata(const sol::table& meta)
 {
-    IndicatorMetadata metaTable;
+    using namespace Lua;
 
-    metaTable.apiVersion = meta.get_or("version", metaTable.apiVersion);
-    metaTable.name       = meta.get_or<std::string>("name", "");
-    metaTable.tf         = meta.get_or<std::string>("tf", "");
-    metaTable.instrument = meta.get_or<std::string>("instrument", "");
-    metaTable.target     = stringToIndicatorTarget(meta.get_or<std::string>("target", ""));
-    metaTable.period     = meta.get_or("period", 0);
-    metaTable.outputs    = meta.get_or("outputs", 0);
-    metaTable.description = meta.get_or<std::string>("description", "");
+    IndicatorMetadata m;
 
-    if (metaTable.apiVersion != API_VERSION_LUA_SCRIPTS)
-        return std::unexpected("indicator meta: unsupported version");
-    if (metaTable.name.empty())
-        return std::unexpected("indicator meta: 'name' is required");
-    if (metaTable.tf.empty())
-        return std::unexpected("indicator meta: 'tf' is required");
-    if (metaTable.instrument.empty())
-        return std::unexpected("indicator meta: 'instrument' is required");
-    if (metaTable.target == IndicatorTarget::None)
-        return std::unexpected("indicator meta: 'target' is required");
-    if (metaTable.period < 1)
-        return std::unexpected("indicator meta: 'period' must be >= 1");
-    if (metaTable.outputs < 1)
-        return std::unexpected("indicator meta: 'outputs' must be >= 1");
+    // Версия первой: при несовпадении остальные поля могут иметь другой формат
+    auto version = readOptional<int>(meta, "version");
+    if (!version)
+        return std::unexpected(std::format("indicator meta: {}", version.error()));
+    if (*version)
+        m.apiVersion = **version;
+    if (m.apiVersion != API_VERSION_LUA_SCRIPTS)
+        return std::unexpected(std::format("indicator meta: unsupported version {} (expected {})",
+                                           m.apiVersion, API_VERSION_LUA_SCRIPTS));
 
-    return metaTable;
+    auto name = readRequired<std::string>(meta, "name");
+    if (!name)
+        return std::unexpected(std::format("indicator meta: {}", name.error()));
+    if (name->empty())
+        return std::unexpected("indicator meta: name: must not be empty");
+    m.name = std::move(*name);
+
+    auto tf = readRequired<std::string>(meta, "tf");
+    if (!tf)
+        return std::unexpected(std::format("indicator meta: {}", tf.error()));
+    if (tf->empty())
+        return std::unexpected("indicator meta: tf: must not be empty");
+    m.tf = std::move(*tf);
+
+    auto instrument = readRequired<std::string>(meta, "instrument");
+    if (!instrument)
+        return std::unexpected(std::format("indicator meta: {}", instrument.error()));
+    if (instrument->empty())
+        return std::unexpected("indicator meta: instrument: must not be empty");
+    m.instrument = std::move(*instrument);
+
+    auto target = readRequired<std::string>(meta, "target");
+    if (!target)
+        return std::unexpected(std::format("indicator meta: {}", target.error()));
+    m.target = stringToIndicatorTarget(*target);
+    if (m.target == IndicatorTarget::None)
+        return std::unexpected(std::format(
+            "indicator meta: target: unknown value '{}' (price, volume, panel)", *target));
+
+    auto period = readRequired<int>(meta, "period");
+    if (!period)
+        return std::unexpected(std::format("indicator meta: {}", period.error()));
+    if (*period < 1 || *period > 10000)
+        return std::unexpected("indicator meta: period: must be in [1, 10000]");
+    m.period = *period;
+
+    auto outputs = readRequired<int>(meta, "outputs");
+    if (!outputs)
+        return std::unexpected(std::format("indicator meta: {}", outputs.error()));
+    if (*outputs < 1 || *outputs > 16)
+        return std::unexpected("indicator meta: outputs: must be in [1, 16]");
+    m.outputs = *outputs;
+
+    auto description = readOptional<std::string>(meta, "description");
+    if (!description)
+        return std::unexpected(std::format("indicator meta: {}", description.error()));
+    if (*description)
+        m.description = std::move(**description);
+
+    return m;
 }
 
 std::expected<void, std::string>
@@ -101,28 +269,30 @@ Core::Trading::IndicatorManager::loadModule(const std::string &path)
 std::expected<Core::Trading::IndicatorMetadata, std::string>
 Core::Trading::IndicatorManager::loadMetadata(ModuleInfo* info)
 {
-    sol::optional<sol::table> metaOpt = info->script["meta"];
-    if (!metaOpt)
-        return std::unexpected(std::format("'{}': missing or invalid 'meta' table", info->path));
+    auto tbl = Lua::readTable(info->script, "meta");
+    if (!tbl)
+        return std::unexpected(std::format("'{}': {}", info->path, tbl.error()));
+    if (!*tbl)
+        return IndicatorMetadata{};
 
-    auto res = parseMetadata(*metaOpt);
+    auto res = parseMetadata(**tbl);
     if (!res)
-        return std::unexpected(std::format("'{}': {}", info->path, res.error()));
-
+        return std::unexpected(std::format("'{}': meta: {}", info->path, res.error()));
     return *res;
 }
 
 std::expected<Core::Trading::IndicatorDisplay, std::string>
-Core::Trading::IndicatorManager::loadDisplay(ModuleInfo *info)
+Core::Trading::IndicatorManager::loadDisplay(ModuleInfo* info)
 {
-    sol::optional<sol::table> displayOpt = info->script["display"];
-    if (!displayOpt)
-        return std::unexpected(std::format("'{}': missing or invalid 'display' table", info->path));
+    auto tbl = Lua::readTable(info->script, "display");
+    if (!tbl)
+        return std::unexpected(std::format("'{}': {}", info->path, tbl.error()));
+    if (!*tbl)
+        return IndicatorDisplay{};
 
-    auto res = parseDisplay(*displayOpt);
+    auto res = parseDisplay(**tbl);
     if (!res)
-        return std::unexpected(std::format("'{}': {}", info->path, res.error()));
-
+        return std::unexpected(std::format("'{}': display: {}", info->path, res.error()));
     return *res;
 }
 
@@ -179,6 +349,21 @@ Core::Trading::IndicatorManager::ensureLoaded(const std::string& path)
     }
     info->display = std::move(*display);
 
+    if (info->display.scale && info->meta.target != IndicatorTarget::Panel)
+    {
+        auto message = std::format("'{}': display: scale is allowed only for target 'panel'", path);
+        m_loadedModules.erase(path);
+        return std::unexpected(std::move(message));
+    }
+
+    if (static_cast<int>(info->display.lines.size()) > info->meta.outputs)
+    {
+        auto message = std::format("'{}': display: lines has {} entries, but outputs = {}",
+                                   path, info->display.lines.size(), info->meta.outputs);
+        m_loadedModules.erase(path);
+        return std::unexpected(std::move(message));
+    }
+
     return info;
 }
 
@@ -217,9 +402,10 @@ Core::Trading::IndicatorManager::ensureIndicatorComponent(ModuleInfo *info)
 
 Core::Trading::IndicatorManager::IndicatorManager()
 {
-    LuaSandbox::openSandbox(m_lua);
-    LuaSandbox::registerTypeBar(m_lua);
-    LuaSandbox::registerTypeIndicatorSeries(m_lua);
+    using namespace Lua;
+    Sandbox::openSandbox(m_lua);
+    Sandbox::registerTypeBar(m_lua);
+    Sandbox::registerTypeIndicatorSeries(m_lua);
 };
 
 void Core::Trading::IndicatorManager::remove(const std::string &path)
@@ -228,13 +414,24 @@ void Core::Trading::IndicatorManager::remove(const std::string &path)
     m_loadedModules.erase(path);
 }
 
+std::expected<Core::Trading::IndicatorDisplay, std::string>
+Core::Trading::IndicatorManager::display(const std::string &path)
+{
+    auto res = ensureLoaded(path);
+
+    if (!res)
+        return std::unexpected(res.error());
+
+    return (*res)->display;
+}
+
 void Core::Trading::IndicatorManager::onBar(const Bar &bar)
 {
     for (auto& [path, comp] : m_indicators)
     {
         if (comp->isValid())
         {
-            if (comp->indicator()->tf() == bar.tf)
+            if (comp->indicator()->tf() == bar.tf && comp->indicator()->instId() == bar.instId)
                 comp->onBar(bar);
         }
     }
@@ -247,7 +444,7 @@ void Core::Trading::IndicatorManager::onBars(const std::vector<Bar> &bars)
 }
 
 std::expected<Core::Trading::IndicatorMetadata, std::string>
-Core::Trading::IndicatorManager::describe(const std::string &path)
+Core::Trading::IndicatorManager::meta(const std::string &path)
 {
     auto res = ensureLoaded(path);
 

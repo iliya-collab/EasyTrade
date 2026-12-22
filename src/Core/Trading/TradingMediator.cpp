@@ -18,7 +18,8 @@ void Core::TradingMediator::refreshIndicatorScripts()
     for (const QString& rel : inds)
     {
         const std::string abs = (ScriptProvider::indicatorsPath() + rel).toStdString();
-        auto meta = Trading::IndicatorManager::instance().describe(abs);
+
+        auto meta = Trading::IndicatorManager::instance().meta(abs);
         if (!meta)
             continue;
 

@@ -21,6 +21,7 @@ inline Bar toBar(const KlineInfo& info)
     bar.time   = info.m_start;
     bar.closed = info.m_confirm;
     bar.tf     = Eh::intervalToString(info.m_interval).toStdString();
+    bar.instId = Tools::Types::InstrumentInfo::makeId(info.m_category, info.m_symbol).toStdString();
     bar.open   = info.m_open.toDouble();
     bar.close  = info.m_close.toDouble();
     bar.high   = info.m_high.toDouble();

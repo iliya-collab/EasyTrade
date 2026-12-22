@@ -32,11 +32,11 @@ namespace Core::Tools {
         if (m_symbolFilter == text)
             return;
 
+        beginFilterChange();
         m_symbolFilter = text;
+        endFilterChange(QSortFilterProxyModel::Direction::Rows);
 
         emit symbolFilterChanged();
-
-        invalidateFilter();
     }
 
     void InstrumentFilterProxyModel::setCategoryFilter(Types::EnumHelpers::MarketType category)
@@ -44,29 +44,39 @@ namespace Core::Tools {
         if (m_categoryFilter == category)
             return;
 
+        beginFilterChange();
         m_categoryFilter = category;
+        endFilterChange(QSortFilterProxyModel::Direction::Rows);
 
         emit categoryFilterChanged();
-
-        invalidateFilter();
     }
 
     void InstrumentFilterProxyModel::setHideOpened(bool v)
     {
         if (m_hideOpened == v)
             return;
+
+        beginFilterChange();
         m_hideOpened = v;
+        endFilterChange(QSortFilterProxyModel::Direction::Rows);
+
         emit hideOpenedChanged();
-        invalidateFilter();
     }
 
     void InstrumentFilterProxyModel::setOpenedIds(const QStringList &ids)
     {
         if (m_openedIds == ids)
             return;
-        m_openedIds = ids;
+
         if (m_hideOpened)
-            invalidateFilter();
+        {
+            m_openedIds = ids;
+            return;
+        }
+
+        beginFilterChange();
+        m_openedIds = ids;
+        endFilterChange(QSortFilterProxyModel::Direction::Rows);
     }
 
     bool InstrumentFilterProxyModel::filterAcceptsRow(int sourceRow, const QModelIndex &sourceParent) const

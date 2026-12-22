@@ -38,7 +38,9 @@ public:
 
     std::expected<IndicatorComponent*, std::string> create(const std::string& path);
     void remove(const std::string& path);
-    std::expected<IndicatorMetadata, std::string> describe(const std::string& path);
+
+    std::expected<IndicatorMetadata, std::string> meta(const std::string& path);
+    std::expected<IndicatorDisplay, std::string> display(const std::string& path);
 
     void onBar(const Bar& bar);
     void onBars(const std::vector<Bar>& bars);
