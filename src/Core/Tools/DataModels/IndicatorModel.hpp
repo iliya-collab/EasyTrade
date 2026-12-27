@@ -18,8 +18,8 @@ public:
 
     enum Role {
         PathRole = Qt::UserRole + 1,
-        NameRole,
-        DescriptionRole
+        MetaRole,
+        DisplayConfigRole
     };
 
     explicit IndicatorModel(QObject* parent = nullptr);

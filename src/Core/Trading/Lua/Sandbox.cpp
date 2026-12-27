@@ -1,8 +1,12 @@
 #include "Sandbox.hpp"
-#include <algorithm>
 #include "Tools/Logging.hpp"
 #include "Trading/Common/Types.hpp"
-#include "Trading/Common/IIndicatorSeries.hpp"
+#include "Trading/Common/IndicatorSeries.hpp"
+#include "Trading/Common/BarSeries.hpp"
+#include "Trading/LuaIndicators/IndicatorModuleManager.hpp"
+#include "Trading/LuaIndicators/IndicatorComponentManager.hpp"
+#include "Trading/LuaIndicators/IndicatorParams.hpp"
+#include "Trading/ScriptProvider.hpp"
 
 using namespace Core::Trading::Lua;
 
@@ -11,13 +15,68 @@ void Sandbox::instructionLimitHook(lua_State *L, lua_Debug *)
     luaL_error(L, "instruction limit exceeded");
 }
 
-void Sandbox::armLimit(sol::state &lua)
+std::unique_ptr<sol::state> Sandbox::createState()
 {
-    lua_sethook(lua.lua_state(), instructionLimitHook, LUA_MASKCOUNT, kMaxInstructionsPerCall);
+    auto lua = std::make_unique<sol::state>();
+    registerTypeBar(*lua);
+    registerTypeIndicatorSeries(*lua);
+    registerTypeBarSeries(*lua);
+    registerTypeIndicatorComponent(*lua);
+    openSandbox(*lua);
+    return lua;
+}
+
+sol::state &Sandbox::luaState(States st)
+{
+    static std::mutex mutex;
+    static std::unordered_map<States, std::unique_ptr<sol::state>> states;
+
+    const std::lock_guard lock(mutex);
+
+    auto& lua = states[st];
+    if (!lua)
+        lua = createState();
+    return *lua;
+}
+
+sol::environment Sandbox::makeEnvironment(sol::state &lua)
+{
+    sol::environment env(lua, sol::create);
+    env["_G"] = env;
+
+    // Безопасные базовые функции + функции песочницы
+    for (const char* name : {
+        "assert", "error", "ipairs", "next", "pairs", "pcall",
+        "select", "tonumber", "tostring", "type", "xpcall", "_VERSION",
+        "print", "info", "warn", "crit", "indicator"
+    })
+    {
+        env[name] = lua[name];
+    }
+
+    // Изолированные копии стандартных библиотек (чтобы один индикатор не испортил их другому)
+    for (const char* name : {"math", "string", "table"})
+    {
+        sol::table copy = lua.create_table();
+        sol::table source = lua[name];
+        for (const auto& [key, value] : source)
+            copy[key] = value;
+        env[name] = copy;
+    }
+
+    return env;
+}
+
+void Sandbox::armLimit(lua_State* L)
+{
+    lua_sethook(L, instructionLimitHook, LUA_MASKCOUNT, kMaxInstructionsPerCall);
 }
 
 void Sandbox::openSandbox(sol::state &lua)
 {
+    using Core::Trading::IndicatorModuleManager;
+    using Core::Trading::IndicatorComponentManager;
+
     lua.open_libraries(sol::lib::base, sol::lib::math, sol::lib::string, sol::lib::table);
 
     for (const char* name : {"dofile", "loadfile", "load", "loadstring"})
@@ -28,6 +87,25 @@ void Sandbox::openSandbox(sol::state &lua)
     lua["crit"] = [](const std::string& s) { tradingCrit().noquote() << QString::fromStdString(s); };
 
     lua["print"] = lua["info"];
+
+    lua["indicator"] = [](const std::string& name, sol::optional<sol::table> params)
+    {
+        const std::string path = ScriptProvider::indicatorsPath().toStdString() + name;
+        auto module = IndicatorModuleManager::instance().ensureLoaded(path);
+        if (!module)
+        {
+            throw std::runtime_error(std::format("Faild to load module '{}'", module.error()));
+        }
+
+        const IndicatorParams overrides = params ? toParams(*params) : IndicatorParams{};
+        auto comp = IndicatorComponentManager::instance().createInPool((*module), overrides);
+        if (!comp)
+        {
+            throw std::runtime_error(std::format("Faild to create child indicator component '{}'", comp.error()));
+        }
+
+        return *comp;
+    };
 
 }
 
@@ -45,87 +123,43 @@ void Sandbox::registerTypeBar(sol::state& lua)
 
 void Sandbox::registerTypeIndicatorSeries(sol::state &lua)
 {
-    using Core::Trading::IIndicatorSeries;
+    using Core::Trading::IndicatorSeries;
 
-    lua.new_usertype<IIndicatorSeries>("IndicatorSeries",
-       sol::no_constructor,
-        "outputs", &IIndicatorSeries::outputs,
-        "size",  [](const IIndicatorSeries& s, sol::optional<int> output) {
+    lua.new_usertype<IndicatorSeries>("IndicatorSeries", sol::no_constructor,
+        "outputs", &IndicatorSeries::outputs,
+        "size",  [](const IndicatorSeries& s, sol::optional<int> output) {
             return s.size(output.value_or(0));
         },
-        "get",   [](const IIndicatorSeries& s, sol::optional<int> output, sol::optional<int> shift) {
+        "get",   [](const IndicatorSeries& s, sol::optional<int> output, sol::optional<int> shift) {
             return s.get(output.value_or(0), shift.value_or(0));
         },
-        "valid", [](const IIndicatorSeries& s, sol::optional<int> output, sol::optional<int> shift) {
+        "valid", [](const IndicatorSeries& s, sol::optional<int> output, sol::optional<int> shift) {
             return s.valid(output.value_or(0), shift.value_or(0));
         }
     );
 }
 
-/*std::expected<Core::Trading::ScriptMetaDataTable, std::string>
-Core::Trading::Sandbox::parseMeta(sol::state &lua, const std::string &scriptId)
+void Sandbox::registerTypeBarSeries(sol::state &lua)
 {
-    sol::optional<sol::table> meta = lua["meta"];
-    if (!meta)
-        return std::unexpected("script must define a 'meta' table");
+    using Core::Trading::BarSeries;
 
-    sol::optional<std::string> title = (*meta)["title"];
-    sol::optional<int> ver = (*meta)["api_version"];
-    if (!ver)
-        return std::unexpected("meta.api_version is missing");
+    lua.new_usertype<BarSeries>("BarSeries", sol::no_constructor,
+        "size",  &BarSeries::size,
+        "close", &BarSeries::close,
+        "all",   &BarSeries::all
+    );
+}
 
-    ScriptMetaDataTable m;
-    m.title = title.value_or(scriptId);
-    m.apiVersion = *ver;
-
-    sol::optional<sol::table> markets = (*meta)["markets"];
-    if (!markets)
-        return std::unexpected("meta.markets is missing");
-
-    sol::table markets_table = markets.value();
-
-    for (auto& [key, value] : markets_table)
-        m.supportedMarkets.emplace_back(value.as<std::string>());
-
-    sol::optional<sol::table> params = (*meta)["ind_params"];
-    if (params)
-    {
-        std::string problem;
-        params->for_each([&](sol::object key, sol::object value)
+void Sandbox::registerTypeIndicatorComponent(sol::state &lua)
+{
+    lua.new_usertype<IndicatorComponent>("IndicatorComponent", sol::no_constructor,
+        "value", [](IndicatorComponent& c, sol::optional<int> output, sol::optional<int> shift) -> sol::optional<double>
         {
-            if (!problem.empty())
-                return;
-
-            if (key.get_type() != sol::type::string || value.get_type() != sol::type::table)
-            {
-                problem = "meta.ind_params must map parameter names to tables";
-                return;
-            }
-
-            const std::string name = key.as<std::string>();
-            sol::table t = value.as<sol::table>();
-            sol::optional<double> d = t["default"], lo = t["min"], hi = t["max"];
-            sol::optional<bool> isInt = t["integer"];
-
-            if (!d || !lo || !hi)
-            {
-                problem = "param '" + name + "': default, min and max are required";
-                return;
-            }
-
-            if (*lo > *hi || *d < *lo || *d > *hi) {
-                problem = "param '" + name + "': need min <= default <= max";
-                return;
-            }
-            m.indParams.push_back({name, *d, *lo, *hi, isInt.value_or(false)});
-        });
-
-        if (!problem.empty())
-            return std::unexpected(problem);
-
-        std::sort(m.indParams.begin(), m.indParams.end(),
-                  [](const ScriptIndParams& a, const ScriptIndParams& b) { return a.name < b.name; });
-    }
-
-    return m;
-}*/
+            const double v = c.series().get(output.value_or(0), shift.value_or(0));
+            if (std::isnan(v))
+                return sol::nullopt;
+            return v;
+        },
+        "series", [](IndicatorComponent& c) { return &c.series(); }
+    );
+}

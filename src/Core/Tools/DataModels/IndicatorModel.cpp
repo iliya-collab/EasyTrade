@@ -17,9 +17,9 @@ QVariant Core::Tools::IndicatorModel::data(const QModelIndex &idx, int role) con
 
     switch (role)
     {
-    case PathRole:        return ind.path;
-    case NameRole:        return ind.name;
-    case DescriptionRole: return ind.description;
+    case PathRole:    return ind.path;
+    case MetaRole:    return ind.metaMap();
+    case DisplayConfigRole: return ind.displayMap();
     }
 
     return {};
@@ -29,8 +29,8 @@ QHash<int, QByteArray> Core::Tools::IndicatorModel::roleNames() const
 {
     return {
         {PathRole, "path"},
-        {NameRole, "name"},
-        {DescriptionRole, "description"}
+        {MetaRole, "meta"},
+        {DisplayConfigRole, "display"}
     };
 }
 
@@ -47,8 +47,8 @@ QVariantMap Core::Tools::IndicatorModel::get(int index) const
         return {};
     const auto& ind = m_indicators.at(index);
     return {
-        {"path", ind.path},
-        {"name", ind.name},
-        {"description", ind.description}
+        {"path",    ind.path},
+        {"meta",    ind.metaMap()},
+        {"display", ind.displayMap()}
     };
 }

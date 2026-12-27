@@ -1,33 +1,15 @@
-#ifndef LUAINDTYPES_HPP
-#define LUAINDTYPES_HPP
-#include <sol/sol.hpp>
+#ifndef INDICATORDISPLAY_HPP
+#define INDICATORDISPLAY_HPP
+
+#include <vector>
 #include <string>
 #include <format>
 #include <charconv>
+#include <optional>
 #include "Trading/Version.hpp"
 
 namespace Core::Trading
 {
-
-enum class IndicatorTarget
-{
-    None,
-    Price,
-    Volume,
-    Panel
-};
-
-inline IndicatorTarget stringToIndicatorTarget(std::string_view view)
-{
-    if (view == "price")
-        return IndicatorTarget::Price;
-    else if (view == "volume")
-        return IndicatorTarget::Volume;
-    else if (view == "panel")
-        return IndicatorTarget::Panel;
-    else
-        return IndicatorTarget::None;
-}
 
 enum class LineStyle
 {
@@ -55,12 +37,33 @@ inline LineStyle stringToLineStyle(std::string_view view)
         return LineStyle::None;
 }
 
+inline std::string lineStyleToString(LineStyle style)
+{
+    switch (style)
+    {
+    case LineStyle::Line:
+        return "line";
+    case LineStyle::Histogram:
+        return "histogram";
+    case LineStyle::Area:
+        return "area";
+    case LineStyle::Step:
+        return "step";
+    case LineStyle::Dots:
+        return "dots";
+    default:
+        return "";
+    }
+}
+
 struct Rgba
 {
-    uint8_t r = 255;
-    uint8_t g = 255;
-    uint8_t b = 255;
-    uint8_t a = 255;
+    std::uint8_t r = 255;
+    std::uint8_t g = 255;
+    std::uint8_t b = 255;
+    std::uint8_t a = 255;
+
+    bool operator==(const Rgba&) const = default;
 };
 
 inline std::optional<Rgba> fromString(std::string_view view)
@@ -95,6 +98,8 @@ inline std::string toString(Rgba color)
 struct Colorized
 {
     Rgba color;
+
+    bool operator==(const Colorized&) const = default;
 };
 
 // Описание одного выхода индикатора
@@ -104,22 +109,29 @@ struct LineDisplay : Colorized
     Rgba colorNeg;
     double width = 1.5;
     LineStyle style = LineStyle::Line;
+
+    bool operator==(const LineDisplay&) const = default;
 };
 
 struct Range
 {
     double from = 0;
     double to = 100;
+
+    bool operator==(const Range&) const = default;
 };
 
 // Закрашенная зона
 struct BandDisplay : Colorized
 {
     Range range;
+
+    bool operator==(const BandDisplay&) const = default;
 };
 
 struct IndicatorDisplay
 {
+    int apiVersion = API_VERSION_LUA_SCRIPTS;
     int  height = 120;
     int  precision = 2;
     bool symmetric = false;
@@ -130,30 +142,10 @@ struct IndicatorDisplay
     std::vector<double> levels; // горизонтальные пунктирные линии
     std::vector<BandDisplay> bands; // закрашенные зоны
     std::vector<LineDisplay> lines; // оформление выходов по индексам
-};
 
-struct IndicatorMetadata
-{
-    std::string name;
-    std::string tf;
-    std::string instrument;
-    std::string description;
-    IndicatorTarget target = IndicatorTarget::None;
-    int apiVersion = API_VERSION_LUA_SCRIPTS;
-    int period;
-    int outputs;
-};
-
-struct ModuleInfo
-{
-    std::string path;
-    sol::table script;
-    sol::table instance;
-
-    IndicatorMetadata meta;
-    IndicatorDisplay display;
+    bool operator==(const IndicatorDisplay&) const = default;
 };
 
 }
 
-#endif // LUAINDTYPES_HPP
+#endif // INDICATORDISPLAY_HPP

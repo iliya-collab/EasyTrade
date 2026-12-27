@@ -1,21 +1,21 @@
 #include <algorithm>
 #include <cmath>
 #include "Trading/Common/MathTrading.hpp"
-#include "LuaIndicatorSeries.hpp"
+#include "IndicatorSeries.hpp"
 
 namespace Core::Trading
 {
 
-LuaIndicatorSeries::LuaIndicatorSeries(int outputs)
+IndicatorSeries::IndicatorSeries(int outputs)
     : m_data(static_cast<std::size_t>(std::max(outputs, 0)))
 {}
 
-bool LuaIndicatorSeries::hasOutput(int output) const
+bool IndicatorSeries::hasOutput(int output) const
 {
     return output >= 0 && output < static_cast<int>(m_data.size());
 }
 
-void LuaIndicatorSeries::append(const IIndicator* indicator)
+void IndicatorSeries::append(const IIndicator* indicator)
 {
     const int count = indicator->outputs();
     if (static_cast<int>(m_data.size()) < count)
@@ -26,7 +26,7 @@ void LuaIndicatorSeries::append(const IIndicator* indicator)
         m_data[i].push_back(ready ? indicator->value(i) : Math::kNaN);
 }
 
-void LuaIndicatorSeries::updateLast(const IIndicator* indicator)
+void IndicatorSeries::updateLast(const IIndicator* indicator)
 {
     const int count = std::min(indicator->outputs(), static_cast<int>(m_data.size()));
 
@@ -39,23 +39,23 @@ void LuaIndicatorSeries::updateLast(const IIndicator* indicator)
     }
 }
 
-void LuaIndicatorSeries::clear()
+void IndicatorSeries::clear()
 {
     for (auto& line : m_data)
         line.clear();
 }
 
-int LuaIndicatorSeries::outputs() const
+int IndicatorSeries::outputs() const
 {
     return static_cast<int>(m_data.size());
 }
 
-int LuaIndicatorSeries::size(int output) const
+int IndicatorSeries::size(int output) const
 {
     return hasOutput(output) ? static_cast<int>(m_data[output].size()) : 0;
 }
 
-double LuaIndicatorSeries::get(int output, int shift) const
+double IndicatorSeries::get(int output, int shift) const
 {
     if (!hasOutput(output))
         return Math::kNaN;
@@ -67,12 +67,12 @@ double LuaIndicatorSeries::get(int output, int shift) const
     return line[line.size() - 1 - shift];
 }
 
-bool LuaIndicatorSeries::valid(int output, int shift) const
+bool IndicatorSeries::valid(int output, int shift) const
 {
     return !std::isnan(get(output, shift));
 }
 
-const std::vector<double>& LuaIndicatorSeries::line(int output) const
+const std::vector<double>& IndicatorSeries::line(int output) const
 {
     static const std::vector<double> empty;
     return hasOutput(output) ? m_data[output] : empty;

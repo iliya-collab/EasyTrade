@@ -5,7 +5,6 @@
 #include "AccountData/AccountDataInfoInstance.hpp"
 #include "Tools/LogManager.hpp"
 #include "Tools/Logging.hpp"
-#include "Trading/LuaIndicators/IndicatorManager.hpp"
 #include <QVariant>
 #include <QList>
 #include <QVariantList>
@@ -177,10 +176,6 @@ void AppCore::readConfiguration()
     coreInfo() << "Config file:" << configManager.configPath();
 
     m_config = Core::ConfigurationManager::instance().data();
-
-    /*Core::Trading::IndicatorManager manager;
-    auto meta = manager.loadMetadata("/home/iliya/.config/EasyTrade/EasyTrade/scripts/indicators/sma.lua");
-    coreInfo() << meta.description;*/
 
     /*if (!m_config.account.apis.contains(m_config.account.activeApi))
         coreWarn() << "Active API not found:" << m_config.account.activeApi;

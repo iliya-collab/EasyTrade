@@ -6,55 +6,76 @@
 #include <utility>
 
 #include "IIndicator.hpp"
-#include "IIndicatorSeries.hpp"
+#include "IndicatorSeries.hpp"
+#include "BarSeries.hpp"
+#include "Trading/OwningPool.hpp"
 
 namespace Core::Trading
 {
 
 class IndicatorComponent
 {
+public:
+
+    using ChildIndicatorComponent = OwningPool<IndicatorComponent>;
+
 private:
 
+    std::string m_id;
     std::unique_ptr<IIndicator> m_indicator;
-    std::unique_ptr<IIndicatorSeries> m_series;
+    IndicatorSeries m_series;
+    BarSeries m_bars;
+    ChildIndicatorComponent m_children;
+
     bool   m_forming = false;
     qint64 m_lastClosedTime = std::numeric_limits<qint64>::min();
 
-    explicit IndicatorComponent(std::unique_ptr<IIndicator> indicator, std::unique_ptr<IIndicatorSeries> series);
+    explicit IndicatorComponent(const std::string& id, std::unique_ptr<IIndicator> indicator,
+                                const IndicatorSeries& series, const BarSeries& bars);
 
 public:
 
-    ~IndicatorComponent();
+    ~IndicatorComponent() = default;
 
-    IndicatorComponent(IndicatorComponent&&) noexcept;
-    IndicatorComponent& operator=(IndicatorComponent&&) noexcept;
+    IndicatorComponent(IndicatorComponent&&) noexcept = default;
+    IndicatorComponent& operator=(IndicatorComponent&&) noexcept = default;
 
     IndicatorComponent(const IndicatorComponent&) = delete;
     IndicatorComponent& operator=(const IndicatorComponent&) = delete;
 
-    template<typename TIndicator, typename TIndicatorSeries, typename... Args>
-    static IndicatorComponent create(Args&&... args)
+    template<typename TIndicator, typename... Args>
+    static IndicatorComponent create(const std::string& id, Args&&... args)
     {
         static_assert(std::is_base_of_v<IIndicator, TIndicator>,
                       "TIndicator must inherit from IIndicator!");
+        static_assert(!std::is_abstract_v<TIndicator>,
+                      "TIndicator must not be abstract!");
+        static_assert(std::is_convertible_v<TIndicator*, IIndicator*>,
+                      "TIndicator must publicly inherit from IIndicator!");
 
         auto indicator = std::make_unique<TIndicator>(std::forward<Args>(args)...);
         auto outputs = indicator->outputs();
-        auto series = std::make_unique<TIndicatorSeries>(outputs);
 
-        return IndicatorComponent(std::move(indicator), std::move(series));
+        return IndicatorComponent(id, std::move(indicator), IndicatorSeries(outputs), BarSeries());
     }
 
     IIndicator* indicator() noexcept;
-    const IIndicator* indicator() const;
+    const IIndicator* cindicator() const;
 
-    IIndicatorSeries* series() noexcept;
-    const IIndicatorSeries* series() const;
+    IndicatorSeries& series() noexcept;
+    const IndicatorSeries& cseries() const;
 
+    BarSeries& bars() noexcept;
+    const BarSeries& cbars() const;
+
+    std::string id() const;
+
+    ChildIndicatorComponent& children();
+    const ChildIndicatorComponent& cchildren() const;
     bool isValid() const;
+    void reset();
 
     void onBar(const Bar& bar);
-    void reset();
 
 };
 

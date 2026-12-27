@@ -17,7 +17,8 @@ public:
                             QObject* parent = nullptr);
 
     Q_INVOKABLE void refreshIndicatorScripts();
-    Q_INVOKABLE void createIndicator(const QString& path);
+    Q_INVOKABLE void createIndicator(const QString& path, const QVariantList& params = {});
+    Q_INVOKABLE void removeIndicator(const QString& id);
 
 private:
 

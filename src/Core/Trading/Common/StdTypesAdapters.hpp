@@ -35,7 +35,7 @@ struct Bar
 {
     int64_t time = 0;    // время открытия свечи
     std::string tf{""};
-    std::string instId{""};
+    std::string instrument{""};
     double open = 0;     // цена первой сделки свечи
     double high = 0;     // максимальная цена за свечу
     double low = 0;      // минимальная цена за свечу

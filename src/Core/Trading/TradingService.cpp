@@ -22,10 +22,16 @@ void Core::TradingService::refreshIndicatorScripts()
     QMetaObject::invokeMethod(m_mediator, &TradingMediator::refreshIndicatorScripts);
 }
 
-void Core::TradingService::createIndicator(const QString &path)
+void Core::TradingService::createIndicator(const QString &path, const QVariantList& params)
 {
-    tradingWarn() << Q_FUNC_INFO;
-    QMetaObject::invokeMethod(m_mediator, [path, this]() {
-        m_mediator->createIndicator(path);
+    QMetaObject::invokeMethod(m_mediator, [path, params, this]() {
+        m_mediator->createIndicator(path, Trading::fromKeyValueObjects(params));
+    });
+}
+
+void Core::TradingService::removeIndicator(const QString &id)
+{
+    QMetaObject::invokeMethod(m_mediator, [id, this]() {
+        m_mediator->removeIndicator(id);
     });
 }

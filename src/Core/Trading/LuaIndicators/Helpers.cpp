@@ -1,13 +1,7 @@
-#include "IndicatorManager.hpp"
-#include "LuaIndicator.hpp"
-#include "LuaIndicatorSeries.hpp"
-#include "Tools/Logging.hpp"
-#include "Trading/Lua/Sandbox.hpp"
-#include "Trading/Lua/Rarser.hpp"
-#include "Trading/Common/MathTrading.hpp"
+#include "Helpers.hpp"
+#include "Trading/Lua/Parser.hpp"
 
-std::expected<Core::Trading::IndicatorDisplay, std::string>
-Core::Trading::IndicatorManager::parseDisplay(const sol::table& display)
+std::expected<Core::Trading::IndicatorDisplay, std::string> Core::Trading::Helpers::parseDisplay(const sol::table &display)
 {
     using namespace Lua;
     constexpr std::size_t kMaxEntries = 16;
@@ -174,8 +168,7 @@ Core::Trading::IndicatorManager::parseDisplay(const sol::table& display)
     return d;
 }
 
-std::expected<Core::Trading::IndicatorMetadata, std::string>
-Core::Trading::IndicatorManager::parseMetadata(const sol::table& meta)
+std::expected<Core::Trading::IndicatorMetadata, std::string> Core::Trading::Helpers::parseMetadata(const sol::table &meta)
 {
     using namespace Lua;
 
@@ -240,236 +233,11 @@ Core::Trading::IndicatorManager::parseMetadata(const sol::table& meta)
     if (*description)
         m.description = std::move(**description);
 
+    auto author = readOptional<std::string>(meta, "author");
+    if (!author)
+        return std::unexpected(std::format("indicator meta: {}", author.error()));
+    if (*author)
+        m.author = std::move(**author);
+
     return m;
-}
-
-std::expected<void, std::string>
-Core::Trading::IndicatorManager::loadModule(const std::string &path)
-{
-    auto info = std::make_unique<ModuleInfo>();
-
-    sol::protected_function_result scriptRes = m_lua.safe_script_file(path, sol::script_pass_on_error);
-    if (!scriptRes.valid())
-    {
-        sol::error err = scriptRes;
-        return std::unexpected(std::format("'{}': {}", path, err.what()));
-    }
-
-    if (scriptRes.get_type() != sol::type::table)
-        return std::unexpected(std::format("'{}': script must return a table", path));
-
-    info->path = path;
-    info->script = scriptRes.get<sol::table>();
-
-    m_loadedModules[path] = std::move(info);
-
-    return {};
-}
-
-std::expected<Core::Trading::IndicatorMetadata, std::string>
-Core::Trading::IndicatorManager::loadMetadata(ModuleInfo* info)
-{
-    auto tbl = Lua::readTable(info->script, "meta");
-    if (!tbl)
-        return std::unexpected(std::format("'{}': {}", info->path, tbl.error()));
-    if (!*tbl)
-        return IndicatorMetadata{};
-
-    auto res = parseMetadata(**tbl);
-    if (!res)
-        return std::unexpected(std::format("'{}': meta: {}", info->path, res.error()));
-    return *res;
-}
-
-std::expected<Core::Trading::IndicatorDisplay, std::string>
-Core::Trading::IndicatorManager::loadDisplay(ModuleInfo* info)
-{
-    auto tbl = Lua::readTable(info->script, "display");
-    if (!tbl)
-        return std::unexpected(std::format("'{}': {}", info->path, tbl.error()));
-    if (!*tbl)
-        return IndicatorDisplay{};
-
-    auto res = parseDisplay(**tbl);
-    if (!res)
-        return std::unexpected(std::format("'{}': display: {}", info->path, res.error()));
-    return *res;
-}
-
-std::expected<void, std::string>
-Core::Trading::IndicatorManager::createInstance(ModuleInfo *info)
-{
-    sol::optional<sol::protected_function> newFnOpt = info->script["new"];
-    if (!newFnOpt)
-        return std::unexpected(std::format("'{}': missing or invalid 'new' function", info->path));
-
-    sol::table params = m_lua.create_table();
-    params["period"]  = info->meta.period;
-    params["tf"]      = info->meta.tf;
-
-    sol::protected_function_result instRes = (*newFnOpt)(params);
-    if (!instRes.valid())
-    {
-        sol::error err = instRes;
-        return std::unexpected(std::format("'{}': {}", info->path, err.what()));
-    }
-
-    if (instRes.get_type() != sol::type::table)
-        return std::unexpected(std::format("'{}': 'new' must return an instance table", info->path));
-
-    info->instance = instRes;
-
-    return {};
-}
-
-std::expected<Core::Trading::ModuleInfo*, std::string>
-Core::Trading::IndicatorManager::ensureLoaded(const std::string& path)
-{
-    if (m_loadedModules.contains(path))
-        return m_loadedModules.at(path).get();
-
-    if (auto res = loadModule(path); !res)
-        return std::unexpected(res.error());
-
-    auto* info = m_loadedModules.at(path).get();
-
-    auto meta = loadMetadata(info);
-    if (!meta)
-    {
-        m_loadedModules.erase(path);
-        return std::unexpected(meta.error());
-    }
-    info->meta = std::move(*meta);
-
-    auto display = loadDisplay(info);
-    if ( !display)
-    {
-        m_loadedModules.erase(path);
-        return std::unexpected(display.error());
-    }
-    info->display = std::move(*display);
-
-    if (info->display.scale && info->meta.target != IndicatorTarget::Panel)
-    {
-        auto message = std::format("'{}': display: scale is allowed only for target 'panel'", path);
-        m_loadedModules.erase(path);
-        return std::unexpected(std::move(message));
-    }
-
-    if (static_cast<int>(info->display.lines.size()) > info->meta.outputs)
-    {
-        auto message = std::format("'{}': display: lines has {} entries, but outputs = {}",
-                                   path, info->display.lines.size(), info->meta.outputs);
-        m_loadedModules.erase(path);
-        return std::unexpected(std::move(message));
-    }
-
-    return info;
-}
-
-std::expected<Core::Trading::ModuleInfo*, std::string>
-Core::Trading::IndicatorManager::ensureModuleInfo(const std::string &path)
-{
-    auto info = ensureLoaded(path);
-
-    if (!info)
-        return std::unexpected(info.error());
-
-    if (!(*info)->instance.valid())
-    {
-        if (auto res = createInstance(*info); !res)
-            return std::unexpected(res.error());
-    }
-
-    return info;
-}
-
-std::expected<Core::Trading::IndicatorComponent*, std::string>
-Core::Trading::IndicatorManager::ensureIndicatorComponent(ModuleInfo *info)
-{
-    const auto path = info->path;
-    if (m_indicators.contains(path))
-        return m_indicators.at(path).get();
-
-    auto comp = std::make_unique<IndicatorComponent>(
-        IndicatorComponent::create<LuaIndicator, LuaIndicatorSeries>(std::move(info->instance), info->meta));
-
-    auto* ptr = comp.get();
-    m_indicators[path] = std::move(comp);
-
-    return ptr;
-}
-
-Core::Trading::IndicatorManager::IndicatorManager()
-{
-    using namespace Lua;
-    Sandbox::openSandbox(m_lua);
-    Sandbox::registerTypeBar(m_lua);
-    Sandbox::registerTypeIndicatorSeries(m_lua);
-};
-
-void Core::Trading::IndicatorManager::remove(const std::string &path)
-{
-    m_indicators.erase(path);
-    m_loadedModules.erase(path);
-}
-
-std::expected<Core::Trading::IndicatorDisplay, std::string>
-Core::Trading::IndicatorManager::display(const std::string &path)
-{
-    auto res = ensureLoaded(path);
-
-    if (!res)
-        return std::unexpected(res.error());
-
-    return (*res)->display;
-}
-
-void Core::Trading::IndicatorManager::onBar(const Bar &bar)
-{
-    for (auto& [path, comp] : m_indicators)
-    {
-        if (comp->isValid())
-        {
-            if (comp->indicator()->tf() == bar.tf && comp->indicator()->instId() == bar.instId)
-                comp->onBar(bar);
-        }
-    }
-}
-
-void Core::Trading::IndicatorManager::onBars(const std::vector<Bar> &bars)
-{
-    for (const auto& bar : bars)
-        onBar(bar);
-}
-
-std::expected<Core::Trading::IndicatorMetadata, std::string>
-Core::Trading::IndicatorManager::meta(const std::string &path)
-{
-    auto res = ensureLoaded(path);
-
-    if (!res)
-        return std::unexpected(res.error());
-
-    return (*res)->meta;
-}
-
-Core::Trading::IndicatorManager &Core::Trading::IndicatorManager::instance()
-{
-    static IndicatorManager inst;
-    return inst;
-}
-
-std::expected<Core::Trading::IndicatorComponent*, std::string>
-Core::Trading::IndicatorManager::create(const std::string& path)
-{
-    auto info = ensureModuleInfo(path);
-    if (!info)
-        return std::unexpected(info.error());
-
-    auto inst = ensureIndicatorComponent(*info);
-    if (!inst)
-        return std::unexpected(inst.error());
-
-    return *inst;
 }
