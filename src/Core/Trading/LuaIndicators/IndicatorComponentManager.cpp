@@ -3,6 +3,7 @@
 #include "Tools/Logging.hpp"
 #include "Trading/Lua/Sandbox.hpp"
 #include "Trading/ModuleHash.hpp"
+#include <unordered_set>
 
 std::string Core::Trading::IndicatorComponentManager::makeId(const std::string &path, const IndicatorParams &params)
 {
@@ -14,6 +15,23 @@ std::string Core::Trading::IndicatorComponentManager::makeId(const std::string &
         std::visit([&](const auto& v) { hasher.field(QByteArray::fromStdString(std::format("{}={}", name, v))); }, value);
 
     return hasher.hash().toStdString();
+}
+
+void Core::Trading::IndicatorComponentManager::recalculate(const std::string &id)
+{
+    const auto root = m_forest.rootOf(id);
+
+    std::vector<Bar> history;
+    m_forest.visit(root, [&](IndicatorComponent& c)
+    {
+        if (c.bars().all().size() > history.size())
+            history = c.bars().all();
+    });
+
+    m_forest.visit(root, [](IndicatorComponent& c) { c.reset(); });
+
+    for (const auto& bar : history)
+        m_forest.visit(root, [&](IndicatorComponent& c) { c.onBar(bar); });
 }
 
 std::expected<sol::table, std::string>
@@ -75,36 +93,12 @@ Core::Trading::IndicatorComponentManager::IndicatorComponentManager()
 bool Core::Trading::IndicatorComponentManager::wasCreated(const std::string &path, const IndicatorParams &params) const
 {
     const auto id = makeId(path, params);
-    auto it = m_indicators.find(id);
-    return it != m_indicators.end();
+    return m_forest.contains(id);
 }
 
 std::vector<std::string> Core::Trading::IndicatorComponentManager::removeComponent(const std::string &id)
 {
-    std::vector<std::string> removed;
-    if (!m_indicators.contains(id))
-        return removed;
-
-    IndicatorComponent* comp = m_indicators.at(id).get();
-
-    comp->children().clear();
-
-    std::vector<std::string> children;
-    for (const auto& [child, source] : m_sources)
-    {
-        if (source == id)
-            children.push_back(child);
-    }
-
-    for (const auto& child : children)
-        for (auto& r : removeComponent(child))
-            removed.push_back(std::move(r));
-
-    removed.push_back(id);
-    std::erase(m_order, removed.back());
-    m_sources.erase(removed.back());
-    m_indicators.erase(removed.back());
-    return removed;
+    return m_forest.removeDependents(id);
 }
 
 std::expected<Core::Trading::IndicatorComponent*, std::string>
@@ -117,12 +111,8 @@ Core::Trading::IndicatorComponentManager::createInPool(const IndicatorModuleInfo
         return std::unexpected("indicator() is allowed only inside M.new");
 
     const auto id = makeId(info->path, params);
-    if (auto it = m_indicators.find(id); it != m_indicators.end())
-        return it->second.get();
-
-    auto instance = createInstance(info, params);
-    if (!instance)
-        return std::unexpected(instance.error());
+    if (auto* existing = m_frames.top().get(id))
+        return existing;
 
     auto comp = createIndicatorComponent(id, info, params);
     if (!comp)
@@ -134,49 +124,50 @@ Core::Trading::IndicatorComponentManager::createInPool(const IndicatorModuleInfo
     return ptr;
 }
 
-std::expected<void, std::string> Core::Trading::IndicatorComponentManager::attachSource(const std::string &id, const std::string &sourceId)
+std::expected<void, std::string> Core::Trading::IndicatorComponentManager::link(const std::string &id, const std::string &sourceId)
 {
-    if (!m_indicators.contains(id) || !m_indicators.contains(id))
+    if (!m_forest.contains(id) || !m_forest.contains(sourceId))
         return std::unexpected("Indicator not found");
 
-    if (std::ranges::find(m_order, sourceId) >= std::ranges::find(m_order, id))
-        return std::unexpected("Source must be created before the dependent indicator");
-
-    auto& dep = *m_indicators.at(id);
-    auto& src = *m_indicators.at(sourceId);
+    auto& cur = *m_forest.get(id);
+    auto& src = *m_forest.get(sourceId);
     const auto tf = src.indicator()->tf();
     const auto instrument = src.indicator()->instrument();
 
-    if (dep.indicator()->tf() != tf ||
-        dep.indicator()->instrument() != instrument)
+    if (cur.indicator()->tf() != tf ||
+        cur.indicator()->instrument() != instrument)
         return std::unexpected("Different tf or instrument");
 
-    if (!dep.indicator()->attachSource(&src.series()))
+    if (!m_forest.canLink(id, sourceId))
+        return std::unexpected("Indicators can not be linked");
+
+    if (!cur.indicator()->attachSource(&src.series()))
         return std::unexpected("Script does not support a source");
 
-    m_sources[id] = sourceId;
-    const auto history = src.bars().all();
-    for (const auto& key : m_order)
-    {
-        auto& comp = *m_indicators.at(id);
-        if (comp.indicator()->tf() == tf && comp.indicator()->instrument() == instrument)
-            comp.reset();
-    }
+    m_forest.link(id, sourceId);
+    recalculate(sourceId);
+    return {};
+}
 
-    onBars(history);
+std::expected<void, std::string> Core::Trading::IndicatorComponentManager::unlink(const std::string &id)
+{
+    if (!m_forest.contains(id))
+        return std::unexpected("Indicator not found");
+
+    if (!m_forest.source(id))
+        return std::unexpected("Indicator has no source");
+
+    if (!m_forest.get(id)->indicator()->attachSource(nullptr))
+        return std::unexpected("Failed to detach source");
+
+    m_forest.unlink(id);
+    recalculate(id);
     return {};
 }
 
 void Core::Trading::IndicatorComponentManager::onBar(const Bar &bar)
 {
-    for (auto& id : m_order)
-    {
-        auto& comp = *m_indicators.at(id);
-        if (comp.isValid())
-        {
-            comp.onBar(bar);
-        }
-    }
+    m_forest.visitAll([&](IndicatorComponent& c) { c.onBar(bar); });
 }
 
 void Core::Trading::IndicatorComponentManager::onBars(const std::vector<Bar> &bars)
@@ -198,16 +189,15 @@ Core::Trading::IndicatorComponentManager::create(const IndicatorModuleInfo* info
         return std::unexpected("The module was not loaded");
 
     const auto id = makeId(info->path, params);
-    if (auto it = m_indicators.find(id); it != m_indicators.end())
-        return it->second.get();
+    if (auto* existing = m_forest.get(id))
+        return existing;
 
     auto comp = createIndicatorComponent(id, info, params);
     if (!comp)
         return std::unexpected(comp.error());
 
     auto* ptr = comp->get();
-    m_indicators[id] = std::move(*comp);
-    m_order.push_back(id);
+    m_forest.add(id, std::move(*comp));
 
     return ptr;
 }

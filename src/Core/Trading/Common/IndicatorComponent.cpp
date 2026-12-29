@@ -50,8 +50,8 @@ void Core::Trading::IndicatorComponent::reset()
     for (auto& [id, child] : m_children.pool())
         child->reset();
     m_indicator->reset();
-    m_series.clear();
     m_bars.clear();
+    m_series.clear();
     m_forming = false;
     m_lastClosedTime = std::numeric_limits<qint64>::min();
 }

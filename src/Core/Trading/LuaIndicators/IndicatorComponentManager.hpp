@@ -8,20 +8,21 @@
 #include "IndicatorModuleInfo.hpp"
 #include "Trading/Common/IndicatorComponent.hpp"
 #include "Trading/OwningPool.hpp"
+#include "Trading/OutForest.hpp"
 
 namespace Core::Trading
 {
 
 class IndicatorComponentManager
 {
+public:
+
+    using IndicatorComponentPool = OwningPool<IndicatorComponent>;
+    using IndicatorComponentForest = OutForest<IndicatorComponent>;
+
 private:
 
-    // Порядок обхода
-    std::vector<std::string> m_order;
-    // Свянные пользователем
-    std::unordered_map<std::string, std::string> m_sources;
-    // Созданные пользователем
-    std::unordered_map<std::string, std::unique_ptr<IndicatorComponent>> m_indicators;
+    IndicatorComponentForest m_forest;
 
     sol::state& m_lua;
 
@@ -30,14 +31,14 @@ private:
 
     static std::string makeId(const std::string& path, const IndicatorParams& params);
 
+    void recalculate(const std::string& id);
+
     // По пулу на каждый компонент, который сейчас создается
     std::stack<OwningPool<IndicatorComponent>> m_frames;
 
     explicit IndicatorComponentManager();
 
 public:
-
-    using IndicatorComponentPool = OwningPool<IndicatorComponent>;
 
     IndicatorComponentManager(const IndicatorComponentManager&) = delete;
     IndicatorComponentManager& operator=(const IndicatorComponentManager&) = delete;
@@ -53,7 +54,8 @@ public:
     // Создает IndicatorComponent и владеет IndicatorComponentPool
     std::expected<IndicatorComponent*, std::string> createInPool(const IndicatorModuleInfo* info, const IndicatorParams& params = {});
 
-    std::expected<void, std::string> attachSource(const std::string& id, const std::string& sourceId);
+    std::expected<void, std::string> link(const std::string& id, const std::string& sourceId);
+    std::expected<void, std::string> unlink(const std::string& id);
 
     void onBar(const Bar& bar);
     void onBars(const std::vector<Bar>& bars);

@@ -44,6 +44,7 @@ inline std::string indicatorTargetToString(IndicatorTarget trg)
 
 struct IndicatorMetadata
 {
+    std::string type;
     std::string author;
     std::string name;
     std::string tf;

@@ -72,16 +72,6 @@ void Core::Trading::LuaIndicator::peek(const Bar &bar)
     }
 }
 
-bool LuaIndicator::attachSource(const IndicatorSeries *source)
-{
-    sol::object fn = m_self["attachSource"];
-    if (!fn.is<sol::function>())
-        return false;
-
-    auto r = Lua::Sandbox::call(fn.as<sol::protected_function>(), m_self, const_cast<IndicatorSeries*>(source));
-    return r.valid();
-}
-
 bool LuaIndicator::attach(const IndicatorSeries *series, const BarSeries *bars)
 {
     sol::object fn = m_self["attach"];
@@ -90,6 +80,17 @@ bool LuaIndicator::attach(const IndicatorSeries *series, const BarSeries *bars)
 
     auto r = Lua::Sandbox::call(fn.as<sol::protected_function>(), m_self,
                                 const_cast<IndicatorSeries*>(series), const_cast<BarSeries*>(bars));
+    return r.valid();
+}
+
+
+bool LuaIndicator::attachSource(const IndicatorSeries *source)
+{
+    sol::object fn = m_self["attachSource"];
+    if (!fn.is<sol::function>())
+        return false;
+
+    auto r = Lua::Sandbox::call(fn.as<sol::protected_function>(), m_self, const_cast<IndicatorSeries*>(source));
     return r.valid();
 }
 
