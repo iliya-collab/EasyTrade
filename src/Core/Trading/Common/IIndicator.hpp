@@ -1,6 +1,6 @@
 #ifndef IINDICATOR_HPP
 #define IINDICATOR_HPP
-#include "Trading/Common/Types.hpp"
+#include "StdTypesAdapters.hpp"
 
 namespace Core::Trading
 {

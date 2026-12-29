@@ -1,6 +1,6 @@
 #include "Sandbox.hpp"
 #include "Tools/Logging.hpp"
-#include "Trading/Common/Types.hpp"
+#include "Trading/Common/StdTypesAdapters.hpp"
 #include "Trading/Common/IndicatorSeries.hpp"
 #include "Trading/Common/BarSeries.hpp"
 #include "Trading/LuaIndicators/IndicatorModuleManager.hpp"

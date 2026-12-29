@@ -3,7 +3,7 @@
 
 #include <limits>
 #include <vector>
-#include "Types.hpp"
+#include "StdTypesAdapters.hpp"
 
 namespace Core::Trading
 {
